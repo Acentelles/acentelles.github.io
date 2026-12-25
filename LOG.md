@@ -13,5 +13,6 @@
 | Output audit (`dist/index.html`) | 6 `.pub-item` entries, 50 KaTeX spans, 0 emdashes, no Jolt Atlas / talks / writing routes |
 | `wrangler deploy --dry-run` (Node `v26.13.1`) | Passed: 66 static assets bundled (`0.31 KiB` Worker metadata) |
 
-- Open items: add Binary Jolt's ePrint URL once confirmed; add optional Scholar/X/ORCID links and final custom domain in `src/data/profile.ts` and `astro.config.mjs`; deploy via `nvm use 26 && npm run cf:deploy`.
-- Next step: review the rendered page locally (`npm run dev`), adjust bio/links/Binary Jolt ePrint ID if needed, and deploy to Cloudflare Workers.
+- Open items: add optional Scholar/X/ORCID links and final custom domain in `src/data/profile.ts` and `astro.config.mjs`; deploy via `nvm use 26 && npm run cf:deploy`.
+- Updated Binary Jolt (`src/content/publications/binary-jolt.md`, commit `7967958`) with `ePrint 2026/3477` (`https://eprint.iacr.org/2026/3477`) in venue, badge, link, and BibTeX; `npm run build` passed (0 errors, 674 ms, 3 ePrint URL matches in `dist/index.html`).
+- Next step: review the rendered page locally (`npm run dev`), adjust bio/links/domain if needed, and deploy to Cloudflare Workers.
