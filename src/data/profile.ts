@@ -28,7 +28,7 @@ export const profile = {
   ],
   interests: [
     'Lattice-based cryptography',
-    'Post-quantum signature aggregation',
+    'Post-quantum signatures',
     'Zero-knowledge proofs & zkVMs',
   ],
   links: [
