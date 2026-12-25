@@ -17,4 +17,5 @@
 - Updated Binary Jolt (`src/content/publications/binary-jolt.md`, commit `7967958`) with `ePrint 2026/3477` (`https://eprint.iacr.org/2026/3477`) in venue, badge, link, and BibTeX; `npm run build` passed (0 errors, 674 ms, 3 ePrint URL matches in `dist/index.html`).
 - Updated profile (`src/data/profile.ts`, `src/pages/index.astro`, `src/styles/global.css`, commit `140ad80`): switched email to `zk_albi@proton.me`, removed a16z from current affiliations/bio (Imperial College London only), and added a `Previously` block (`a16z`, `ICME Labs`, `Heliax (Anoma)`, `Adjoint`); `npm run build` passed (0 errors, 657 ms).
 - Updated bio wording (`src/data/profile.ts`, commit `b4549f8`): changed "PhD researcher" to "PhD candidate"; `npm run build` passed (0 errors).
+- Tightened bio focus sentence (`src/data/profile.ts`, commit `6425a7a`): "My work focuses on post-quantum signatures, lattice-based proof systems, and verifiable computation."; `npm run build` passed (0 errors).
 - Next step: review the rendered page locally (`npm run dev`), adjust bio/links/domain if needed, and deploy to Cloudflare Workers.
