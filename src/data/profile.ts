@@ -30,7 +30,6 @@ export const profile = {
     'Lattice-based cryptography',
     'Post-quantum signature aggregation',
     'Zero-knowledge proofs & zkVMs',
-    'Sum-check & polynomial commitments',
   ],
   links: [
     {
