@@ -19,4 +19,5 @@
 - Updated bio wording (`src/data/profile.ts`, commit `b4549f8`): changed "PhD researcher" to "PhD candidate"; `npm run build` passed (0 errors).
 - Tightened bio focus sentence (`src/data/profile.ts`, commit `6425a7a`): "My work focuses on post-quantum signatures, lattice-based proof systems, and verifiable computation."; `npm run build` passed (0 errors).
 - Removed "Sum-check & polynomial commitments" from `interests` (`src/data/profile.ts`, commit `0fa1bdf`); `npm run build` passed (0 errors).
+- Renamed "Post-quantum signature aggregation" to "Post-quantum signatures" in `interests` (`src/data/profile.ts`, commit `8c947e6`); `npm run build` passed (0 errors).
 - Next step: review the rendered page locally (`npm run dev`), adjust bio/links/domain if needed, and deploy to Cloudflare Workers.
