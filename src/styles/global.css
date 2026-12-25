@@ -253,8 +253,30 @@ main {
 @media (min-width: 640px) {
   .hero-meta-grid {
     grid-template-columns: 1.35fr 1fr;
-    gap: 2rem;
+    gap: 1.5rem 2rem;
   }
+
+  .meta-block-full {
+    grid-column: 1 / -1;
+  }
+}
+
+.past-orgs {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0;
+  font-size: 0.9rem;
+  color: var(--ink-secondary);
+}
+
+.past-orgs li:not(:last-child)::after {
+  content: '·';
+  margin: 0 0.6rem;
+  color: var(--ink-muted);
 }
 
 .meta-block-label {

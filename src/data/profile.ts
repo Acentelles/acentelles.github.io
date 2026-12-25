@@ -10,15 +10,20 @@ export const profile = {
   fullName: 'Alberto Centelles Hidalgo',
   role: 'Cryptography Researcher',
   affiliations: [
-    { name: 'a16z frontier research', url: 'https://a16zcrypto.com' },
     { name: 'Imperial College London', url: 'https://www.imperial.ac.uk' },
   ],
+  previousOrganizations: [
+    'a16z',
+    'ICME Labs',
+    'Heliax (Anoma)',
+    'Adjoint',
+  ],
   location: 'London, UK',
-  email: 'centelles.alberto@gmail.com',
+  email: 'zk_albi@proton.me',
   tagline:
     'Post-quantum cryptography, lattice-based proof systems, and succinct zero-knowledge arguments.',
   bio: [
-    'I am a cryptography researcher at a16z frontier research and a PhD researcher at Imperial College London. My work focuses on post-quantum cryptographic primitives and proof systems designed for concrete efficiency.',
+    'I am a cryptography researcher and PhD researcher at Imperial College London. My work focuses on post-quantum cryptographic primitives and proof systems designed for concrete efficiency.',
     'Recent work spans lattice-based polynomial commitments and statistical zero-knowledge compilers, post-quantum signature aggregation for Falcon and ML-DSA, compact lattice signatures from Module-LWE and Module-SIS, and hash-based RISC-V zkVMs over binary fields.',
   ],
   interests: [
@@ -36,8 +41,8 @@ export const profile = {
     },
     {
       label: 'Email',
-      href: 'mailto:centelles.alberto@gmail.com',
-      handle: 'centelles.alberto@gmail.com',
+      href: 'mailto:zk_albi@proton.me',
+      handle: 'zk_albi@proton.me',
       external: false,
     },
   ] as ProfileLink[],

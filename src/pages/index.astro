@@ -64,6 +64,17 @@ const allTags = Array.from(
           }
         </ul>
       </div>
+
+      {
+        profile.previousOrganizations.length > 0 && (
+          <div class="meta-block-full">
+            <h2 class="meta-block-label">Previously</h2>
+            <ul class="past-orgs">
+              {profile.previousOrganizations.map((org) => <li>{org}</li>)}
+            </ul>
+          </div>
+        )
+      }
     </div>
   </section>
 
