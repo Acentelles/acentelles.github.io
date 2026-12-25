@@ -1,0 +1,17 @@
+# Progress Log
+
+## 2026-12-25
+
+- Created the Astro static personal research site (`code/personal-site`, initial commit `3d47655`) configured for Cloudflare Workers Static Assets (`wrangler.jsonc`) with KaTeX math (`remark-math` + `rehype-katex`), sitemap generation, light/dark themes, topic filtering, expandable abstracts, and one-click BibTeX copy.
+- Populated the six approved publications (`src/content/publications/`): Dovetail (`ePrint 2026/3543`), Binary Jolt (`a16z/binary-jolt`), Whiteout (`ePrint 2026/3534`), Pretzel (`ePrint 2026/2970`), Aerie (`ePrint 2026/2501`), and ABBA (`ePrint 2026/148`). Excluded Jolt Atlas, unpublished drafts, talks, and blog posts; `talks` and `writing` collections hold draft templates and remain hidden until non-draft entries are added.
+- Registered the project in `projects/personal-site/PROJECT.md` and `projects/README.md`.
+- Verification receipts:
+
+| Check | Result |
+| --- | --- |
+| `npm run build` (`astro check && astro build`) | Passed: 10 files checked, 0 errors, 0 warnings; 2 pages built in 640 ms |
+| Output audit (`dist/index.html`) | 6 `.pub-item` entries, 50 KaTeX spans, 0 emdashes, no Jolt Atlas / talks / writing routes |
+| `wrangler deploy --dry-run` (Node `v26.13.1`) | Passed: 66 static assets bundled (`0.31 KiB` Worker metadata) |
+
+- Open items: add Binary Jolt's ePrint URL once confirmed; add optional Scholar/X/ORCID links and final custom domain in `src/data/profile.ts` and `astro.config.mjs`; deploy via `nvm use 26 && npm run cf:deploy`.
+- Next step: review the rendered page locally (`npm run dev`), adjust bio/links/Binary Jolt ePrint ID if needed, and deploy to Cloudflare Workers.
