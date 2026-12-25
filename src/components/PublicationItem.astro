@@ -1,0 +1,149 @@
+---
+import { render, type CollectionEntry } from 'astro:content';
+import { profile } from '../data/profile';
+
+interface Props {
+  entry: CollectionEntry<'publications'>;
+}
+
+const { entry } = Astro.props;
+const { data } = entry;
+const { Content } = await render(entry);
+
+const highlightSet = new Set(profile.authorHighlights.map((a) => a.toLowerCase()));
+const primaryUrl = data.eprintUrl || data.pdfUrl || data.codeUrl;
+const abstractId = `abstract-${entry.id}`;
+const bibtexId = `bibtex-${entry.id}`;
+---
+
+<li class="pub-item" data-tags={data.tags.join('|')}>
+  <div class="pub-rail">
+    <span class="pub-year">{data.year}</span>
+    {
+      data.eprint && data.eprintUrl ? (
+        <a
+          class="pub-id-badge"
+          href={data.eprintUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          title={`IACR ePrint ${data.eprint}`}
+        >
+          ePrint {data.eprint}
+        </a>
+      ) : data.eprint ? (
+        <span class="pub-id-badge">ePrint {data.eprint}</span>
+      ) : (
+        <span class="pub-id-badge">Preprint</span>
+      )
+    }
+  </div>
+
+  <div class="pub-body">
+    <h3 class="pub-title">
+      {
+        primaryUrl ? (
+          <a href={primaryUrl} target="_blank" rel="noopener noreferrer">
+            {data.title}
+          </a>
+        ) : (
+          data.title
+        )
+      }
+    </h3>
+
+    <p class="pub-authors">
+      {
+        data.authors.map((author, index) => (
+          <>
+            {highlightSet.has(author.toLowerCase()) ? <strong>{author}</strong> : author}
+            {index < data.authors.length - 1 ? ', ' : ''}
+          </>
+        ))
+      }
+    </p>
+
+    <p class="pub-venue">{data.venue}</p>
+
+    <p class="pub-summary">{data.summary}</p>
+
+    <div class="pub-actions">
+      {
+        data.eprintUrl && (
+          <a
+            class="action-chip primary"
+            href={data.eprintUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            ePrint ↗
+          </a>
+        )
+      }
+      {
+        data.pdfUrl && (
+          <a
+            class="action-chip primary"
+            href={data.pdfUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            PDF ↗
+          </a>
+        )
+      }
+      {
+        data.codeUrl && (
+          <a
+            class="action-chip"
+            href={data.codeUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Code ({data.codeLabel ?? 'GitHub'}) ↗
+          </a>
+        )
+      }
+      <button
+        type="button"
+        class="action-chip"
+        data-drawer-toggle={abstractId}
+        aria-expanded="false"
+        aria-controls={abstractId}
+      >
+        Abstract
+      </button>
+      <button
+        type="button"
+        class="action-chip"
+        data-drawer-toggle={bibtexId}
+        aria-expanded="false"
+        aria-controls={bibtexId}
+      >
+        BibTeX
+      </button>
+    </div>
+
+    <div id={abstractId} class="pub-drawer" hidden>
+      <Content />
+      {
+        data.highlights.length > 0 && (
+          <ul class="pub-highlights">
+            {data.highlights.map((item) => (
+              <li>{item}</li>
+            ))}
+          </ul>
+        )
+      }
+    </div>
+
+    <div id={bibtexId} class="pub-drawer" hidden>
+      <div class="bibtex-header">
+        <span class="bibtex-label">BibTeX Citation</span>
+        <button type="button" class="copy-btn" data-copy-target={`bibcode-${entry.id}`}>
+          Copy
+        </button>
+      </div>
+      <pre class="bibtex-code"><code id={`bibcode-${entry.id}`}>{data.bibtex.trim()}</code></pre>
+    </div>
+  </div>
+</li>

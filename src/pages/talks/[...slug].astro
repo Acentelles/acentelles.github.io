@@ -1,0 +1,73 @@
+---
+import { getCollection, type CollectionEntry } from 'astro:content';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { profile } from '../../data/profile';
+
+export async function getStaticPaths() {
+  const talks = (await getCollection('talks'))
+    .filter((entry) => !entry.data.draft)
+    .sort((a, b) => b.data.date.localeCompare(a.data.date));
+
+  if (talks.length === 0) {
+    return [];
+  }
+
+  return [{ params: { slug: undefined }, props: { talks } }];
+}
+
+interface Props {
+  talks: CollectionEntry<'talks'>[];
+}
+
+const { talks } = Astro.props;
+---
+
+<BaseLayout title={`Talks, ${profile.name}`}>
+  <section class="section" style="padding-top: 0;">
+    <div class="section-header">
+      <h1 class="section-title">Talks &amp; Slides</h1>
+      <span class="section-count">{talks.length} {talks.length === 1 ? 'talk' : 'talks'}</span>
+    </div>
+    <ol class="pub-list">
+      {
+        talks.map((talk) => (
+          <li class="pub-item">
+            <div class="pub-rail">
+              <span class="pub-year">{talk.data.date}</span>
+            </div>
+            <div class="pub-body">
+              <h2 class="pub-title">{talk.data.title}</h2>
+              <p class="pub-venue">
+                {talk.data.venue}
+                {talk.data.location ? `, ${talk.data.location}` : ''}
+              </p>
+              {talk.data.summary && <p class="pub-summary">{talk.data.summary}</p>}
+              <div class="pub-actions">
+                {talk.data.slidesUrl && (
+                  <a
+                    class="action-chip primary"
+                    href={talk.data.slidesUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Slides ↗
+                  </a>
+                )}
+                {talk.data.videoUrl && (
+                  <a
+                    class="action-chip"
+                    href={talk.data.videoUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Video ↗
+                  </a>
+                )}
+              </div>
+            </div>
+          </li>
+        ))
+      }
+    </ol>
+  </section>
+</BaseLayout>

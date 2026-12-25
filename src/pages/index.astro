@@ -1,0 +1,169 @@
+---
+import { getCollection } from 'astro:content';
+import BaseLayout from '../layouts/BaseLayout.astro';
+import PublicationItem from '../components/PublicationItem.astro';
+import { profile } from '../data/profile';
+
+const publications = (await getCollection('publications'))
+  .filter((entry) => !entry.data.draft)
+  .sort((a, b) => b.data.date.localeCompare(a.data.date));
+
+const allTags = Array.from(
+  new Set(publications.flatMap((entry) => entry.data.tags))
+).sort();
+---
+
+<BaseLayout
+  title={`${profile.name}, Cryptography Research`}
+  description={profile.tagline}
+>
+  <section class="hero" aria-labelledby="hero-heading">
+    <p class="hero-eyebrow">{profile.role} · {profile.location}</p>
+    <h1 id="hero-heading" class="hero-title">{profile.name}</h1>
+    <p class="hero-affiliations">
+      {
+        profile.affiliations.map((aff, index) => (
+          <>
+            <a href={aff.url} target="_blank" rel="noopener noreferrer">
+              {aff.name}
+            </a>
+            {index < profile.affiliations.length - 1 ? ' and ' : ''}
+          </>
+        ))
+      }
+    </p>
+
+    <div class="hero-bio">
+      {profile.bio.map((paragraph) => <p>{paragraph}</p>)}
+    </div>
+
+    <div class="hero-meta-grid">
+      <div>
+        <h2 class="meta-block-label">Research Areas</h2>
+        <ul class="interest-list">
+          {profile.interests.map((area) => <li class="interest-pill">{area}</li>)}
+        </ul>
+      </div>
+
+      <div>
+        <h2 class="meta-block-label">Contact &amp; Profiles</h2>
+        <ul class="profile-links">
+          {
+            profile.links.map((link) => (
+              <li>
+                <span class="profile-link-key">{link.label}</span>
+                <a
+                  href={link.href}
+                  target={link.external ? '_blank' : undefined}
+                  rel={link.external ? 'noopener noreferrer' : undefined}
+                >
+                  {link.handle}
+                </a>
+              </li>
+            ))
+          }
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section id="publications" class="section" aria-labelledby="publications-heading">
+    <div class="section-header">
+      <h2 id="publications-heading" class="section-title">Publications &amp; Preprints</h2>
+      <span class="section-count" id="pub-count">{publications.length} papers</span>
+    </div>
+
+    {
+      allTags.length > 1 && (
+        <div class="filter-bar" role="group" aria-label="Filter publications by topic">
+          <button type="button" class="filter-btn" data-filter="all" aria-pressed="true">
+            All ({publications.length})
+          </button>
+          {allTags.map((tag) => {
+            const count = publications.filter((p) => p.data.tags.includes(tag)).length;
+            return (
+              <button type="button" class="filter-btn" data-filter={tag} aria-pressed="false">
+                {tag} ({count})
+              </button>
+            );
+          })}
+        </div>
+      )
+    }
+
+    <ol class="pub-list" id="pub-list">
+      {publications.map((entry) => <PublicationItem entry={entry} />)}
+    </ol>
+  </section>
+
+  <script is:inline>
+    (function () {
+      // Topic filter buttons
+      var filterButtons = document.querySelectorAll('.filter-btn');
+      var items = document.querySelectorAll('#pub-list .pub-item');
+      var countEl = document.getElementById('pub-count');
+
+      filterButtons.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var selected = btn.getAttribute('data-filter') || 'all';
+          filterButtons.forEach(function (b) {
+            b.setAttribute('aria-pressed', b === btn ? 'true' : 'false');
+          });
+          var visible = 0;
+          items.forEach(function (item) {
+            var tags = (item.getAttribute('data-tags') || '').split('|');
+            var show = selected === 'all' || tags.indexOf(selected) !== -1;
+            item.hidden = !show;
+            if (show) visible += 1;
+          });
+          if (countEl) {
+            countEl.textContent = visible + (visible === 1 ? ' paper' : ' papers');
+          }
+        });
+      });
+
+      // Expandable Abstract / BibTeX drawers
+      var drawerButtons = document.querySelectorAll('[data-drawer-toggle]');
+      drawerButtons.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var targetId = btn.getAttribute('data-drawer-toggle');
+          if (!targetId) return;
+          var target = document.getElementById(targetId);
+          if (!target) return;
+          var opening = target.hidden;
+
+          // Close sibling drawers within the same publication entry
+          var container = btn.closest('.pub-body');
+          if (container) {
+            container.querySelectorAll('.pub-drawer').forEach(function (drawer) {
+              if (drawer !== target) drawer.hidden = true;
+            });
+            container.querySelectorAll('[data-drawer-toggle]').forEach(function (b) {
+              if (b !== btn) b.setAttribute('aria-expanded', 'false');
+            });
+          }
+
+          target.hidden = !opening;
+          btn.setAttribute('aria-expanded', opening ? 'true' : 'false');
+        });
+      });
+
+      // One-click BibTeX copy
+      var copyButtons = document.querySelectorAll('[data-copy-target]');
+      copyButtons.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          var id = btn.getAttribute('data-copy-target');
+          var codeEl = id ? document.getElementById(id) : null;
+          if (!codeEl || !navigator.clipboard) return;
+          navigator.clipboard.writeText(codeEl.textContent || '').then(function () {
+            var original = btn.textContent;
+            btn.textContent = 'Copied';
+            setTimeout(function () {
+              btn.textContent = original;
+            }, 1500);
+          });
+        });
+      });
+    })();
+  </script>
+</BaseLayout>

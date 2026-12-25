@@ -1,0 +1,1 @@
+Before anything else, read the `CLAUDE.md` file in this directory (which imports `projects/personal-site/PROJECT.md`) and follow it as your binding project instructions (it is agent-neutral despite the name).

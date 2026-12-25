@@ -1,0 +1,83 @@
+---
+import { getCollection, render, type CollectionEntry } from 'astro:content';
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { profile } from '../../data/profile';
+
+export async function getStaticPaths() {
+  const posts = (await getCollection('writing'))
+    .filter((entry) => !entry.data.draft)
+    .sort((a, b) => b.data.date.localeCompare(a.data.date));
+
+  if (posts.length === 0) {
+    return [];
+  }
+
+  return [
+    { params: { slug: undefined }, props: { posts, post: undefined } },
+    ...posts
+      .filter((post) => !post.data.externalUrl)
+      .map((post) => ({
+        params: { slug: post.id },
+        props: { posts, post },
+      })),
+  ];
+}
+
+interface Props {
+  posts: CollectionEntry<'writing'>[];
+  post?: CollectionEntry<'writing'>;
+}
+
+const { posts, post } = Astro.props;
+const rendered = post ? await render(post) : null;
+---
+
+{
+  post && rendered ? (
+    <BaseLayout title={`${post.data.title}, ${profile.name}`} description={post.data.summary}>
+      <article class="prose">
+        <p class="hero-eyebrow">{post.data.date}</p>
+        <h1>{post.data.title}</h1>
+        <rendered.Content />
+        <p style="margin-top: 2.5rem;">
+          <a href="/writing">← Back to Writing</a>
+        </p>
+      </article>
+    </BaseLayout>
+  ) : (
+    <BaseLayout title={`Writing, ${profile.name}`}>
+      <section class="section" style="padding-top: 0;">
+        <div class="section-header">
+          <h1 class="section-title">Technical Writing</h1>
+          <span class="section-count">{posts.length} {posts.length === 1 ? 'post' : 'posts'}</span>
+        </div>
+        <ol class="pub-list">
+          {posts.map((entry) => {
+            const href = entry.data.externalUrl ?? `/writing/${entry.id}`;
+            const external = Boolean(entry.data.externalUrl);
+            return (
+              <li class="pub-item">
+                <div class="pub-rail">
+                  <span class="pub-year">{entry.data.date}</span>
+                </div>
+                <div class="pub-body">
+                  <h2 class="pub-title">
+                    <a
+                      href={href}
+                      target={external ? '_blank' : undefined}
+                      rel={external ? 'noopener noreferrer' : undefined}
+                    >
+                      {entry.data.title}
+                      {external ? ' ↗' : ''}
+                    </a>
+                  </h2>
+                  <p class="pub-summary">{entry.data.summary}</p>
+                </div>
+              </li>
+            );
+          })}
+        </ol>
+      </section>
+    </BaseLayout>
+  )
+}
