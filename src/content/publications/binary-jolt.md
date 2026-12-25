@@ -11,7 +11,9 @@ authors:
   - "Justin Thaler"
 year: 2026
 date: "2026-12-18"
-venue: "Preprint, December 2026"
+venue: "Cryptology ePrint Archive, Paper 2026/3477"
+eprint: "2026/3477"
+eprintUrl: "https://eprint.iacr.org/2026/3477"
 codeUrl: "https://github.com/a16z/binary-jolt"
 codeLabel: "a16z/binary-jolt"
 tags:
@@ -23,12 +25,12 @@ highlights:
   - "Vectorized memory ports execute full-block precompiles such as a Keccak permutation in one cycle; multi-level BitZ proves integer multiplication and division with polylogarithmic proof size."
   - "Completeness and round-by-round knowledge soundness of the RV64IM polynomial IOP formally proved in Lean against the official Sail RISC-V specification."
 bibtex: |
-  @misc{binaryjolt2026,
+  @misc{cryptoeprint:2026/3477,
     author       = {Quang Dao and Alberto Centelles and Michael Zhu and Markos Georghiades and Andrew Tretyakov and Alexander Frolov and Justin Thaler},
     title        = {Binary Jolt: Fast Post-Quantum Proofs for {RISC-V} over Binary Fields},
-    howpublished = {Preprint},
+    howpublished = {Cryptology {ePrint} Archive, Paper 2026/3477},
     year         = {2026},
-    url          = {https://github.com/a16z/binary-jolt}
+    url          = {https://eprint.iacr.org/2026/3477}
   }
 ---
 
