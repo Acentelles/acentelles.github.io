@@ -23,7 +23,7 @@ export const profile = {
   tagline:
     'Post-quantum cryptography, lattice-based proof systems, and succinct zero-knowledge arguments.',
   bio: [
-    'I am a cryptography researcher and PhD researcher at Imperial College London. My work focuses on post-quantum cryptographic primitives and proof systems designed for concrete efficiency.',
+    'I am a cryptography researcher and PhD candidate at Imperial College London. My work focuses on post-quantum cryptographic primitives and proof systems designed for concrete efficiency.',
     'Recent work spans lattice-based polynomial commitments and statistical zero-knowledge compilers, post-quantum signature aggregation for Falcon and ML-DSA, compact lattice signatures from Module-LWE and Module-SIS, and hash-based RISC-V zkVMs over binary fields.',
   ],
   interests: [
