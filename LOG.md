@@ -21,3 +21,8 @@
 - Removed "Sum-check & polynomial commitments" from `interests` (`src/data/profile.ts`, commit `0fa1bdf`); `npm run build` passed (0 errors).
 - Renamed "Post-quantum signature aggregation" to "Post-quantum signatures" in `interests` (`src/data/profile.ts`, commit `8c947e6`); `npm run build` passed (0 errors).
 - Next step: review the rendered page locally (`npm run dev`), adjust bio/links/domain if needed, and deploy to Cloudflare Workers.
+
+## 2026-12-26
+
+- Configured GitHub Pages publishing for `https://acentelles.github.io` (`astro.config.mjs`, `src/layouts/BaseLayout.astro`, `.github/workflows/deploy.yml`, `README.md`, `CLAUDE.md`, commit `47748c7`); `npm run build` passed (0 errors, `dist/sitemap-0.xml` emits `https://acentelles.github.io/`).
+- Next step: create `Acentelles/acentelles.github.io` on GitHub, push `main`, and set GitHub Pages source to GitHub Actions (with option to attach `albertocentelles.com` later).
