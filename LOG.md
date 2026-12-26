@@ -25,4 +25,6 @@
 ## 2026-12-26
 
 - Configured GitHub Pages publishing for `https://acentelles.github.io` (`astro.config.mjs`, `src/layouts/BaseLayout.astro`, `.github/workflows/deploy.yml`, `README.md`, `CLAUDE.md`, commit `47748c7`); `npm run build` passed (0 errors, `dist/sitemap-0.xml` emits `https://acentelles.github.io/`).
-- Next step: create `Acentelles/acentelles.github.io` on GitHub, push `main`, and set GitHub Pages source to GitHub Actions (with option to attach `albertocentelles.com` later).
+- Archived the two existing 2024 Jekyll posts from `Acentelles/acentelles.github.io` (`a422765`) locally to `archive/jekyll-2024-posts/` (`2024-08-05-hypernova-by-hand.md`, 40,166 B; `2024-08-05-superspartan-by-hand.md`, 33,172 B), deleted the temporary remote `archive/jekyll-2024` branch, pushed `main` (`98a94f6`), made `Acentelles/acentelles.github.io` public, enabled GitHub Pages (`build_type: workflow`), and ran deploy workflow `51987061341` (build 23 s, deploy 9 s, status: `success`).
+- Live URL: `https://acentelles.github.io/`.
+- Next step: optionally purchase and attach `albertocentelles.com` later, and add talks or technical writing when ready.
