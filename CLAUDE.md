@@ -2,7 +2,7 @@
 
 # Personal Research Site
 
-This directory is the code project `personal-site`, an Astro static site showcasing Alberto Centelles's public cryptography research and configured for Cloudflare Workers Static Assets.
+This directory is the code project `personal-site`, an Astro static site showcasing Alberto Centelles's public cryptography research and published to GitHub Pages (`https://acentelles.github.io`).
 
 ## Content rules
 
