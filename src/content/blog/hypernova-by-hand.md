@@ -32,7 +32,7 @@ Suppose we now want to prove $N$ iterations of a computation (Incrementally Veri
 
 > **The core idea of HyperNova:** At each step, **do not run the inner sum-check and do not open any commitment.** Instead, package the leftover linear claims $(r,\; \{v_1, \dots, v_t\})$ into an accumulated **Linearised Committed CCS (LCCCS)** instance, fold the next incoming **Committed CCS (CCCS)** instance into it using a single outer sum-check and a single linear commitment combination $C_{\text{acc}} \leftarrow C_{\text{acc}} + \rho \cdot C_{\text{new}}$, and run the inner sum-check and commitment opening **only once** at the very end.
 
-## CCCS and LCCCS (and why the scalar u exists)
+## CCCS and LCCCS
 
 Recall from Part 1 that a CCS structure $s = ([M_1, \dots, M_t], [S_1, \dots, S_q], [c_1, \dots, c_q])$ with $m \times n$ matrices defines a relation on $z = (\omega, \mathrm{io}) \in \mathbb{F}^n$ (where $\mathrm{io}$ ends in the constant $1$, matching $z = (\omega, x, 1)$ from Part 1):
 
@@ -49,7 +49,7 @@ $$
 v_j = \sum_{y \in \{0,1\}^{\log n}} \widetilde{M}_j(r, y) \cdot \widetilde{z}(y), \qquad z = (\omega, \mathrm{io}).
 $$
 
-> **Why does LCCCS carry a relaxation scalar $u$?** A fresh CCCS vector $z^{(2)}$ ends in the constant $1$. When we fold an accumulated vector $z^{(1)}$ (ending in $u^{(1)}$) with $z^{(2)}$ via $z_{\text{acc}} = z^{(1)} + \rho \cdot z^{(2)}$, the trailing entry becomes $u_{\text{acc}} = u^{(1)} + \rho \cdot 1$ instead of $1$. Generalizing that trailing constant to $u$ makes the relation closed under linear combinations!
+> **Why does LCCCS replace $1$ with a scalar $u$?** The trailing $1$ in $z = (\omega, \mathrm{x}, 1)$ lets matrix rows express constants and degree-$1$ constraints (such as $(x_2 + x_1) \cdot 1 - x = 0$). When we fold an accumulated vector $z^{(1)}$ (ending in $u^{(1)}$) with a fresh $z^{(2)}$ (ending in $1$) via $z_{\text{acc}} = z^{(1)} + \rho \cdot z^{(2)}$, that constant slot becomes $u_{\text{acc}} = u^{(1)} + \rho$ instead of $1$. Generalizing the trailing $1$ to a public scalar $u$ keeps the relation closed under linear combinations.
 
 One **multi-folding step** takes an accumulated instance $R_{\text{acc}} \in \mathcal{R}_{\text{LCCCS}}$ and a fresh instance $R_{\text{new}} \in \mathcal{R}_{\text{CCCS}}$, and produces a new accumulated instance $R'_{\text{acc}} \in \mathcal{R}_{\text{LCCCS}}$:
 
