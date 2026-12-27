@@ -1015,7 +1015,7 @@ q2
 ```
 
 ```text
--3*y22^2 + 36*y22 + 46
+-6*y22^2 - 12*y22 + 45
 ```
 
 Verifier checks that $q_2(0) + q_2(1) = q_1(r''_1)$
@@ -1058,7 +1058,7 @@ q3
 ```
 
 ```text
-2*y33^2 + 29*y33 + 31
+-35*y33^2 + 19*y33 - 24
 ```
 
 Verifier checks that $q_3(0) + q_3(1) = q_2(r''_2)$
@@ -1105,6 +1105,268 @@ c1 == q3(y33=rrr3)
 ```text
 True
 ```
+
+## Commitments by Hand
+
+Notice one shortcut we took in the final check above: we evaluated $\widetilde{z}'_1(r'') + \rho \cdot \widetilde{z}'_2(r'')$ directly because our toy Fibonacci vectors put every entry into the public input (`private_w = []`).
+
+In a real HyperNova instance, the witness $\omega$ is private (and potentially huge): the verifier only holds the commitments $C'_1$ and $C'_2$, never $\omega'_1$ or $\omega'_2$. The whole point of carrying $C$ inside $\mathcal{R}_{LCCCS}$ and $\mathcal{R}_{CCCS}$ is that the verifier can:
+
+1. **Fold commitments cheaply** at every iteration via $C'_3 = C'_1 + \rho \cdot C'_2$, with zero polynomial openings during folding.
+2. **Open the single folded commitment $C'_3$ once** at the very end, at the single point produced by the final inner sum-check.
+
+Let us write out every step by hand over our exact $\mathbb{F}_{101}$ example.
+
+### Splitting the witness from public inputs
+
+In HyperNova, a vector $z \in \mathbb{F}^n$ is split into two equal halves of length $n/2$: the private witness $\omega \in \mathbb{F}^{n/2}$ (indices with top bit $y_3 = 0$, i.e. columns $0, 1, 2, 3$) and the public vector $\mathrm{io} \in \mathbb{F}^{n/2}$ (indices with top bit $y_3 = 1$, i.e. columns $4, 5, 6, 7$, holding the public inputs and relaxation scalar $u$).
+
+Because $\widetilde{eq}((y_1, y_2, y_3), (Y_1, Y_2, Y_3)) = \widetilde{eq}_2((y_1, y_2), (Y_1, Y_2)) \cdot ((1 - y_3)(1 - Y_3) + y_3 Y_3)$, the multilinear extension splits cleanly on $Y_3$:
+
+$$
+\widetilde{z}(Y_1, Y_2, Y_3) = (1 - Y_3) \cdot \widetilde{\omega}(Y_1, Y_2) + Y_3 \cdot \widetilde{\mathrm{io}}(Y_1, Y_2)
+$$
+
+Let us treat the first four entries of `zz1` and `zz2` (namely $x_2, x_1, x, y_2$) as private witnesses $\omega'_1, \omega'_2$, and the last four entries ($y_1, y, t, u$) as the public halves $\mathrm{io}'_1, \mathrm{io}'_2$.
+
+```python
+w1, io1 = vector(k, zz1[:4]), vector(k, zz1[4:])
+w2, io2 = vector(k, zz2[:4]), vector(k, zz2[4:])
+
+# Folded witness (known only to the prover) and folded public half (known to both)
+w3  = w1  + rho * w2
+io3 = io1 + rho * io2
+
+(w3, io3)
+```
+
+```text
+((45, 46, 91, 36), (71, 8, 10, 46))
+```
+
+By linearity of multilinear extensions, at our final inner sum-check point $r'' = (r''_1, r''_2, r''_3) = (77, 5, 30)$,
+
+$$
+\widetilde{z}'_1(r'') + \rho \cdot \widetilde{z}'_2(r'') = \widetilde{z}'_3(r'') = (1 - r''_3) \cdot \widetilde{\omega}'_3(r''_1, r''_2) + r''_3 \cdot \widetilde{\mathrm{io}}'_3(r''_1, r''_2).
+$$
+
+The verifier already knows $\mathrm{io}'_3$ and can evaluate $\widetilde{\mathrm{io}}'_3(r''_1, r''_2)$ directly. All the prover needs to prove is the single scalar
+
+$$
+e := \widetilde{\omega}'_3(r''_1, r''_2)
+$$
+
+against the folded commitment $C'_3$.
+
+### Folding additively homomorphic commitments
+
+We need a commitment scheme whose scalar field is our exact $\mathbb{F}_{101}$ and which is **additively homomorphic**:
+
+$$
+\mathsf{Commit}(\omega'_1) + \rho \cdot \mathsf{Commit}(\omega'_2) = \mathsf{Commit}(\omega'_1 + \rho \cdot \omega'_2).
+$$
+
+Consider the elliptic curve $E(\mathbb{F}_{89}) : y^2 = x^3 + x + 9$. Its group order is **exactly $101$** (prime), so every non-identity point generates $E(\mathbb{F}_{89})$ and scalar multiplication by elements of $\mathbb{F}_{101}$ is well-defined.
+
+We pick four public generators $G = (G_0, G_1, G_2, G_3) \in E(\mathbb{F}_{89})^4$ (one per entry of $\omega \in \mathbb{F}_{101}^4$) and define the Pedersen vector commitment:
+
+$$
+C(\omega) := \langle \omega, G \rangle = \sum_{j=0}^{3} \omega_j \cdot G_j \in E(\mathbb{F}_{89}).
+$$
+
+```python
+E = EllipticCurve(GF(89), [1, 9])
+E.order()
+```
+
+```text
+101
+```
+
+```python
+# Four public generators of E(GF(89)) with distinct x-coordinates
+G = [E(0, 3), E(1, 10), E(3, 22), E(5, 36)]
+
+def msm(scalars, bases):
+    return sum(Integer(s) * B for s, B in zip(scalars, bases))
+
+C1 = msm(w1, G)
+C2 = msm(w2, G)
+(C1, C2)
+```
+
+```text
+((73 : 13 : 1), (32 : 71 : 1))
+```
+
+During Iteration 2, the verifier never asks the prover to open $C'_1$ or $C'_2$. Instead, after sampling $\rho = 45$, the verifier folds the commitments directly:
+
+```python
+C3_folded = C1 + Integer(rho) * C2
+C3_direct = msm(w3, G)
+
+(C3_folded, C3_folded == C3_direct)
+```
+
+```text
+((35 : 33 : 1), True)
+```
+
+That single group operation $C'_3 = C'_1 + \rho \cdot C'_2$ is the entire commitment work per folding step.
+
+### Opening C'₃ once via an Inner Product Argument (IPA)
+
+At the end of Round 3 of the final inner sum-check, the prover claims $e = \widetilde{\omega}'_3(r''_1, r''_2)$. Notice that evaluating a multilinear polynomial at $(r''_1, r''_2) = (77, 5)$ is just an inner product with the public Lagrange-basis vector $q \in \mathbb{F}_{101}^4$:
+
+$$
+q_{y_1 + 2 y_2} := \widetilde{eq}_2((y_1, y_2), (r''_1, r''_2)) \quad \text{for } y_1, y_2 \in \{0, 1\},
+$$
+
+so
+
+$$
+\widetilde{\omega}'_3(r''_1, r''_2) = \sum_{y_1, y_2 \in \{0, 1\}} \omega'_{3, y_1 + 2 y_2} \cdot q_{y_1 + 2 y_2} = \langle \omega'_3, q \rangle.
+$$
+
+```python
+eq1 = lambda a, b: (1 - a) * (1 - b) + a * b
+q_vec = vector(k, [eq1(y1, rrr1) * eq1(y2, rrr2) for y2 in [0, 1] for y1 in [0, 1]])
+
+e = w3.dot_product(q_vec)
+(q_vec, e)
+```
+
+```text
+((1, 96, 24, 82), 2)
+```
+
+The prover now needs to convince the verifier that the **same** secret vector $\omega'_3 \in \mathbb{F}_{101}^4$ satisfies two inner products simultaneously:
+
+$$
+C'_3 = \langle \omega'_3, G \rangle \qquad \text{and} \qquad e = \langle \omega'_3, q \rangle.
+$$
+
+An Inner Product Argument (IPA) proves this by halving the vector length in each round ($4 \to 2 \to 1$), using the exact same folding spirit as the rest of HyperNova.
+
+#### IPA Round 1 (length 4 to 2)
+
+Split $\omega'_3 = (\omega_L, \omega_R)$, $G = (G_L, G_R)$, and $q = (q_L, q_R)$ into left and right halves of length $2$. The prover computes the cross-terms and sends $(L_{1,C}, L_{1,e})$ and $(R_{1,C}, R_{1,e})$ to the verifier:
+
+$$
+\begin{aligned}
+L_{1,C} &= \langle \omega_L, G_R \rangle, & L_{1,e} &= \langle \omega_L, q_R \rangle, \\
+R_{1,C} &= \langle \omega_R, G_L \rangle, & R_{1,e} &= \langle \omega_R, q_L \rangle.
+\end{aligned}
+$$
+
+```python
+L1_C, L1_e = msm(w3[:2], G[2:]), w3[:2].dot_product(q_vec[2:])
+R1_C, R1_e = msm(w3[2:], G[:2]), w3[2:].dot_product(q_vec[:2])
+
+((L1_C, L1_e), (R1_C, R1_e))
+```
+
+```text
+(((69 : 55 : 1), 4), ((79 : 45 : 1), 12))
+```
+
+The verifier replies with a nonzero random challenge $u_1 \in \mathbb{F}_{101}^\times$ (say $u_1 = 17$, with $u_1^{-1} = 6 \bmod 101$). Both sides fold the problem to length $2$:
+
+$$
+\begin{aligned}
+\omega^{(1)} &= u_1 \omega_L + u_1^{-1} \omega_R, & G^{(1)} &= u_1^{-1} G_L + u_1 G_R, & q^{(1)} &= u_1^{-1} q_L + u_1 q_R, \\
+C^{(1)} &= u_1^2 L_{1,C} + C'_3 + u_1^{-2} R_{1,C}, & e^{(1)} &= u_1^2 L_{1,e} + e + u_1^{-2} R_{1,e}.
+\end{aligned}
+$$
+
+Why does this hold? Expanding $\langle u_1 \omega_L + u_1^{-1} \omega_R,\; u_1^{-1} G_L + u_1 G_R \rangle$ cancels $u_1 \cdot u_1^{-1} = 1$ on the diagonal terms ($\langle \omega_L, G_L \rangle + \langle \omega_R, G_R \rangle = C'_3$) and leaves exactly $u_1^2 L_{1,C} + u_1^{-2} R_{1,C}$ on the cross-terms (and identically for $e^{(1)}$).
+
+```python
+u1 = k(17)
+u1_inv = u1^(-1)
+
+w_1 = u1 * w3[:2] + u1_inv * w3[2:]
+G_1 = [Integer(u1_inv) * A + Integer(u1) * B for A, B in zip(G[:2], G[2:])]
+q_1 = u1_inv * q_vec[:2] + u1 * q_vec[2:]
+
+C_1 = Integer(u1^2) * L1_C + C3_folded + Integer(u1_inv^2) * R1_C
+e_1 = u1^2 * L1_e + e + u1_inv^2 * R1_e
+
+(C_1, e_1, msm(w_1, G_1) == C_1, w_1.dot_product(q_1) == e_1)
+```
+
+```text
+((65 : 32 : 1), 75, True, True)
+```
+
+#### IPA Round 2 (length 2 to 1)
+
+We repeat the exact same halving on $(\omega^{(1)}, G^{(1)}, q^{(1)})$ with a fresh challenge $u_2 = 42$ ($u_2^{-1} = 89 \bmod 101$):
+
+```python
+L2_C, L2_e = Integer(w_1[0]) * G_1[1], w_1[0] * q_1[1]
+R2_C, R2_e = Integer(w_1[1]) * G_1[0], w_1[1] * q_1[0]
+
+u2 = k(42)
+u2_inv = u2^(-1)
+
+w_final = u2 * w_1[0] + u2_inv * w_1[1]
+G_final = Integer(u2_inv) * G_1[0] + Integer(u2) * G_1[1]
+q_final = u2_inv * q_1[0] + u2 * q_1[1]
+
+C_final = Integer(u2^2) * L2_C + C_1 + Integer(u2_inv^2) * R2_C
+e_final = u2^2 * L2_e + e_1 + u2_inv^2 * R2_e
+
+(w_final, G_final, q_final, C_final, e_final)
+```
+
+```text
+(60, (62 : 71 : 1), 2, (58 : 25 : 1), 19)
+```
+
+Now the prover sends the **single scalar** $w_{\text{final}} = 60$. The verifier checks both length-$1$ equations directly:
+
+$$
+w_{\text{final}} \cdot G_{\text{final}} \stackrel{?}{=} C_{\text{final}} \qquad \text{and} \qquad w_{\text{final}} \cdot q_{\text{final}} \stackrel{?}{=} e_{\text{final}}.
+$$
+
+```python
+Integer(w_final) * G_final == C_final and w_final * q_final == e_final
+```
+
+```text
+True
+```
+
+### Completing the verifier's final sum-check
+
+Now that the verifier trusts $e = \widetilde{\omega}'_3(r''_1, r''_2) = 2$ without ever seeing $\omega'_1, \omega'_2,$ or $\omega'_3$, the verifier computes $\widetilde{\mathrm{io}}'_3(r''_1, r''_2) = 3$ from the public folded half $\mathrm{io}'_3$, reconstructs $\widetilde{z}'_3(r'')$, and finishes the final check of Round 3:
+
+$$
+\widetilde{z}'_3(77, 5, 30) = (1 - 30) \cdot 2 + 30 \cdot 3 = 32 \pmod{101}.
+$$
+
+```python
+io3_eval = io3.dot_product(q_vec)
+z3_eval  = (1 - rrr3) * e + rrr3 * io3_eval
+
+M_comb = (
+    Mi_linear(M1)(x11=rr1, x22=rr2, y11=rrr1, y22=rrr2, y33=rrr3)
+    + alpha * Mi_linear(M2)(x11=rr1, x22=rr2, y11=rrr1, y22=rrr2, y33=rrr3)
+    + alpha^2 * Mi_linear(M3)(x11=rr1, x22=rr2, y11=rrr1, y22=rrr2, y33=rrr3)
+)
+
+(z3_eval, M_comb * z3_eval == q3(y33=rrr3))
+```
+
+```text
+(32, True)
+```
+
+> **Practical notes on commitments in HyperNova:**
+> 1. **Zero knowledge (hiding):** to hide $\omega$ from the verifier, each commitment includes a random blinding term $r \cdot H$ (for an independent generator $H$), i.e. $C(\omega; r) = \langle \omega, G \rangle + r \cdot H$. During folding, the prover folds the blinding scalars linearly as $r'_3 = r'_1 + \rho \cdot r'_2$.
+> 2. **Compressing $(L_C, L_e)$:** in production IPA implementations (such as Bulletproofs and Halo), the verifier supplies a random generator $U$ so $C$ and $e$ combine into one point $P = C + e \cdot U$, letting each round transmit just two curve points $(L, R)$ instead of $(L_C, L_e), (R_C, R_e)$.
+> 3. **Pluggable backends:** nothing in HyperNova's folding step depends on IPA specifically. Any additively homomorphic multilinear commitment scheme (IPA, Hyrax, multilinear KZG, Dory, or lattice-based commitments) slots into the exact same $C'_3 = C'_1 + \rho \cdot C'_2$ folding equation.
 
 ### The Domino Effect
 
@@ -1194,7 +1456,7 @@ $$
 
 ## Summary
 
-We made it, again! We have managed to fold two iterations of our Fibonacci example and then verify the folding protocol by sum-checking the final linearised CCCS relation $R'_3$.
+We made it, again! We have managed to fold two iterations of our Fibonacci example, fold the witness commitments linearly with zero intermediate openings, and verify the entire computation by sum-checking the final linearised CCCS relation $R'_3$ and opening $C'_3$ once at the end.
 
 At each iteration, the incoming relation $R^{(k)}_2 \in \mathcal{R}_{CCCS}$ generates random values $r^{(k)} \in \mathbb{F}^2$ that are propagated to the next accumulated relation $R^{(k+1)}_1 \in \mathcal{R}_{LCCCS}$. This serves as the glue that makes the domino effect possible.
 
