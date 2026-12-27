@@ -14,6 +14,7 @@ eprint: "2026/148"
 eprintUrl: "https://eprint.iacr.org/2026/148"
 codeUrl: "https://github.com/Acentelles/ABBA-LEAN"
 codeChipText: "Lean 4 Proofs"
+slidesUrl: "/slides/abba-slides.pdf"
 tags:
   - "Lattice Cryptography"
 summary: "A linearly homomorphic lattice-based commitment scheme built from sums of quaternion commutators modulo q, serving as a compact drop-in replacement for Ajtai commitments."

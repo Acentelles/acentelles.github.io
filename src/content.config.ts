@@ -17,6 +17,8 @@ const publications = defineCollection({
     eprintUrl: z.string().url().optional(),
     arxiv: z.string().optional(),
     pdfUrl: z.string().url().optional(),
+    slidesUrl: z.string().optional(),
+    slidesChipText: z.string().optional(),
     codeUrl: z.string().url().optional(),
     codeLabel: z.string().optional(),
     codeChipText: z.string().optional(),

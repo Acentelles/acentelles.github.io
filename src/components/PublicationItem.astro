@@ -132,6 +132,18 @@ const bibtexId = `bibtex-${entry.id}`;
           </a>
         )
       }
+      {
+        data.slidesUrl && (
+          <a
+            class="action-chip"
+            href={data.slidesUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            {data.slidesChipText ?? 'Slides'} ↗
+          </a>
+        )
+      }
       <button
         type="button"
         class="action-chip"
