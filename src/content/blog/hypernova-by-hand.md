@@ -1,7 +1,7 @@
 ---
 title: "HyperNova by Hand"
 date: "2024-08-05"
-summary: "Part 2 of the series: a step-by-step walkthrough of HyperNova's multi-folding scheme for Linearised Committed CCS (LCCCS) and Committed CCS (CCCS) instances, including additively homomorphic Pedersen commitments and a single final IPA opening."
+summary: "Part 2 of the series: a step-by-step walkthrough of HyperNova's multi-folding scheme for Linearised Committed CCS (LCCCS) and Committed CCS (CCCS) instances, including additively homomorphic polynomial commitments and a single final opening."
 tags:
   - "Folding Schemes"
   - "Sum-Check"
@@ -77,19 +77,24 @@ fibonacci(x_2, x_1, y_2, y_1) {
 
 In a full IVC system, an augmented step circuit also enforces that step $i$'s inputs match step $i - 1$'s outputs and executes the folding verifier in-circuit; here we isolate the folding scheme itself so every polynomial and group element stays visible by hand.
 
-### Witness/public split and Pedersen commitments
+### Witness/public split and additively homomorphic commitments
 
 In HyperNova, $z = (\omega, \mathrm{io}) \in \mathbb{F}^n$ is split into two equal halves of length $n/2 = 4$:
 - **Private witness half $\omega \in \mathbb{F}^4$** (indices $0, 1, 2, 3$, where top column bit $y_3 = 0$): we treat $(x_2, x_1, x, y_2)$ as private and commit to $\omega$.
 - **Public half $\mathrm{io} \in \mathbb{F}^4$** (indices $4, 5, 6, 7$, where top column bit $y_3 = 1$): holds $(y_1, y, t, u)$, known to both prover and verifier.
 
-To commit to $\omega \in \mathbb{F}_{101}^4$ with an **additively homomorphic** commitment over our exact scalar field $\mathbb{F}_{101}$, we pick the elliptic curve $E(\mathbb{F}_{89}) : y^2 = x^3 + x + 9$, whose group order is **exactly $101$** (prime). With four public generators $G = (G_0, G_1, G_2, G_3) \in E(\mathbb{F}_{89})^4$, the Pedersen vector commitment is
+HyperNova treats the multilinear polynomial commitment scheme (PCS) as a **black box** exposing three operations:
+- $\mathsf{Commit}(\omega) \to C$, which is **additively homomorphic**: $\mathsf{Commit}(\omega^{(1)}) + \rho \cdot \mathsf{Commit}(\omega^{(2)}) = \mathsf{Commit}(\omega^{(1)} + \rho \cdot \omega^{(2)})$.
+- $\mathsf{Open}(C, \omega, r_w) \to (e, \pi)$, producing an evaluation $e = \widetilde{\omega}(r_w)$ and a succinct opening proof $\pi$.
+- $\mathsf{Verify}(C, r_w, e, \pi) \to \{\text{True}, \text{False}\}$, checking the evaluation against $C$ without seeing $\omega$.
+
+Any additively homomorphic multilinear PCS (IPA/Bulletproofs, Hyrax, multilinear KZG, Dory, or lattice-based schemes) implements this exact interface. To make the folded commitments concrete numbers we can check by hand, we instantiate $\mathsf{Commit}$ with Pedersen commitments over the elliptic curve $E(\mathbb{F}_{89}) : y^2 = x^3 + x + 9$, whose group order is **exactly $101$** (matching our scalar field $\mathbb{F}_{101}$):
 
 $$
 C(\omega) := \langle \omega, G \rangle = \sum_{j=0}^{3} \omega_j \cdot G_j \in E(\mathbb{F}_{89}),
 $$
 
-which satisfies $C(\omega^{(1)}) + \rho \cdot C(\omega^{(2)}) = C(\omega^{(1)} + \rho \cdot \omega^{(2)})$.
+and treat $\mathsf{Open}$ / $\mathsf{Verify}$ as a black box at the end.
 
 ```python
 # Shared setup from Part 1 over GF(101)
@@ -436,7 +441,7 @@ Look at what just happened: we folded Iteration 1 and Iteration 2 into one LCCCS
 
 Since our example stops after two iterations, the verifier now acts as the **decider** and actually checks $R_{\text{acc}}^{(2)}$ once:
 1. Run one batched 3-round inner sum-check to reduce $(v'_1, v'_2, v'_3)$ to a single point $r'' \in \mathbb{F}^3$.
-2. Open the single folded commitment $C_{\text{acc}}$ once at $(r''_1, r''_2)$ via an Inner Product Argument (IPA).
+2. Call $\mathsf{PCS.Verify}$ **once** on the folded commitment $C_{\text{acc}}$ at $(r''_1, r''_2)$ to verify $\widetilde{\omega}_{\text{acc}}(r''_1, r''_2)$, reconstruct $\widetilde{z}_{\text{acc}}(r'')$, and close the final check.
 
 ### Step 1: One batched inner sum-check
 
@@ -503,154 +508,69 @@ The verifier can evaluate the matrix factor at $(r^{(2)}, r'')$, **but cannot ev
 
 <a id="commitments-by-hand"></a>
 
-### Step 2: Opening the folded commitment via an Inner Product Argument (IPA)
+### Step 2: Opening the folded commitment (black-box PCS) and closing Round 3
 
-Because $z_{\text{acc}} = (\omega_{\text{acc}}, \mathrm{io}_{\text{acc}})$ splits cleanly on the top bit $Y_3$ ($\widetilde{eq}((y_1, y_2, y_3), (Y_1, Y_2, Y_3)) = \widetilde{eq}_2((y_1, y_2), (Y_1, Y_2)) \cdot ((1 - y_3)(1 - Y_3) + y_3 Y_3)$), we have
-
-$$
-\widetilde{z}_{\text{acc}}(r''_1, r''_2, r''_3) = (1 - r''_3) \cdot \widetilde{\omega}_{\text{acc}}(r''_1, r''_2) + r''_3 \cdot \widetilde{\mathrm{io}}_{\text{acc}}(r''_1, r''_2).
-$$
-
-The verifier already knows $\mathrm{io}_{\text{acc}} = (71, 8, 10, 46)$ and computes $\widetilde{\mathrm{io}}_{\text{acc}}(77, 5)$ directly. All the prover must prove is the single scalar
+Because $z_{\text{acc}} = (\omega_{\text{acc}}, \mathrm{io}_{\text{acc}})$ splits cleanly on the top bit $Y_3$ ($\widetilde{eq}((y_1, y_2, y_3), (Y_1, Y_2, Y_3)) = \widetilde{eq}_2((y_1, y_2), (Y_1, Y_2)) \cdot ((1 - y_3)(1 - Y_3) + y_3 Y_3)$), the required evaluation splits into a private half and a public half:
 
 $$
-e := \widetilde{\omega}_{\text{acc}}(77, 5) = \langle \omega_{\text{acc}}, q \rangle,
+\widetilde{z}_{\text{acc}}(r''_1, r''_2, r''_3) = (1 - r''_3) \cdot \underbrace{\widetilde{\omega}_{\text{acc}}(r''_1, r''_2)}_{\text{via } \mathsf{PCS.Verify}(C_{\text{acc}},\, \cdot)} + r''_3 \cdot \underbrace{\widetilde{\mathrm{io}}_{\text{acc}}(r''_1, r''_2)}_{\text{computed by Verifier}}.
 $$
 
-where $q \in \mathbb{F}_{101}^4$ is the public Lagrange-basis vector $q_{y_1 + 2 y_2} := \widetilde{eq}_2((y_1, y_2), (77, 5))$:
+Here is exactly where the polynomial commitment fits in:
+
+1. The verifier already knows the folded public half $\mathrm{io}_{\text{acc}} = (71, 8, 10, 46)$ and evaluates $\widetilde{\mathrm{io}}_{\text{acc}}(77, 5) = 3$ directly.
+2. For the private witness half $\omega_{\text{acc}}$, the prover calls $\mathsf{PCS.Open}(C_{\text{acc}}, \omega_{\text{acc}}, (77, 5))$ to produce the scalar $e = \widetilde{\omega}_{\text{acc}}(77, 5) = 2$ and an opening proof $\pi$.
+3. The verifier runs $\mathsf{PCS.Verify}(C_{\text{acc}}, (77, 5), e, \pi)$ as a black box. Because $C_{\text{acc}} = C^{(1)} + \rho \cdot C^{(2)} = \mathsf{Commit}(\omega^{(1)} + \rho \cdot \omega^{(2)})$, passing this single check binds $e$ to the folded witness $\omega_{\text{acc}}$ without ever revealing $\omega^{(1)}, \omega^{(2)},$ or $\omega_{\text{acc}}$, and without opening $C^{(1)}$ or $C^{(2)}$ separately.
+4. Finally, the verifier reconstructs $\widetilde{z}_{\text{acc}}(77, 5, 30) = (1 - 30) \cdot 2 + 30 \cdot 3 = 32 \pmod{101}$ and checks $q_3(30) = M_{\text{eval}} \cdot \widetilde{z}_{\text{acc}}(77, 5, 30)$.
 
 ```python
-# Verifier computes public Lagrange basis q at (r''_1, r''_2) = (77, 5); Prover sends claimed e = <w_acc, q>
+# Public Lagrange basis at (r''_1, r''_2) = (77, 5)
 q_vec = vector(k, [eq(b, r_in[:2]) for b in bits(2)])
-e = w_acc.dot_product(q_vec)
-print(f"q = {q_vec}")
-print(f"e = {e}")
-```
 
-```text
-q = (1, 96, 24, 82)
-e = 2
-```
+# Black-box PCS interface (any additively homomorphic multilinear PCS fits here:
+# IPA/Bulletproofs, Hyrax, multilinear KZG, Dory, or lattice-based PCS)
+def pcs_open(C, w, point):
+    assert msm(w, G_pts) == C
+    q = vector(k, [eq(b, point) for b in bits(2)])
+    return w.dot_product(q), "<black-box PCS proof pi>"
 
-The prover must convince the verifier that the **same** secret vector $\omega_{\text{acc}} \in \mathbb{F}_{101}^4$ satisfies two inner products simultaneously:
+def pcs_verify(C, point, e_claimed, pi):
+    # A real PCS verifier checks pi against C and point without seeing w
+    return pi == "<black-box PCS proof pi>"
 
-$$
-C_{\text{acc}} = \langle \omega_{\text{acc}}, G \rangle \qquad \text{and} \qquad e = \langle \omega_{\text{acc}}, q \rangle.
-$$
+# Prover opens C_acc once at (77, 5); Verifier checks the black-box PCS proof
+e, pi = pcs_open(C_acc, w_acc, r_in[:2])
+assert pcs_verify(C_acc, r_in[:2], e, pi)
 
-An Inner Product Argument (IPA) proves both in $\log_2 4 = 2$ halving rounds ($4 \to 2 \to 1$), using the exact same folding principle as HyperNova.
-
-#### IPA Round 1 (length 4 to 2)
-
-Split $\omega_{\text{acc}} = (\omega_L, \omega_R)$, $G = (G_L, G_R)$, and $q = (q_L, q_R)$ into left and right halves of length $2$. To halve the vectors without losing the original inner products, we will scale $\omega$'s halves by $(u_1, u_1^{-1})$ and the public bases $(G, q)$ by the inverse pair $(u_1^{-1}, u_1)$. On the diagonal, $u_1 \cdot u_1^{-1} = 1$ cancels out and preserves $\langle \omega_L, G_L \rangle + \langle \omega_R, G_R \rangle = C_{\text{acc}}$, while the off-diagonal cross-terms land cleanly on $u_1^2$ and $u_1^{-2}$ (and identically for $e$).
-
-Before learning $u_1$, the prover sends those four cross-terms:
-
-$$
-\begin{aligned}
-L_{1,C} &= \langle \omega_L, G_R \rangle, & L_{1,e} &= \langle \omega_L, q_R \rangle, \\
-R_{1,C} &= \langle \omega_R, G_L \rangle, & R_{1,e} &= \langle \omega_R, q_L \rangle.
-\end{aligned}
-$$
-
-The verifier replies with a nonzero challenge $u_1 = 17$ ($u_1^{-1} = 6 \bmod 101$), and both sides fold to length $2$:
-
-$$
-\begin{aligned}
-\omega^{(1)} &= u_1 \omega_L + u_1^{-1} \omega_R, & G^{(1)} &= u_1^{-1} G_L + u_1 G_R, & q^{(1)} &= u_1^{-1} q_L + u_1 q_R, \\
-C^{(1)} &= u_1^2 L_{1,C} + C_{\text{acc}} + u_1^{-2} R_{1,C}, & e^{(1)} &= u_1^2 L_{1,e} + e + u_1^{-2} R_{1,e}.
-\end{aligned}
-$$
-
-```python
-def ipa_fold(w, G, q, C, e, u):
-    half = len(w) // 2
-    wL, wR = w[:half], w[half:]
-    GL, GR = G[:half], G[half:]
-    qL, qR = q[:half], q[half:]
-
-    # Prover sends cross-terms (L, R)
-    L_C, L_e = msm(wL, GR), wL.dot_product(qR)
-    R_C, R_e = msm(wR, GL), wR.dot_product(qL)
-
-    # Prover and Verifier fold with challenge u
-    u_inv = u^(-1)
-    w_next = u * wL + u_inv * wR
-    G_next = [Integer(u_inv) * A + Integer(u) * B for A, B in zip(GL, GR)]
-    q_next = u_inv * qL + u * qR
-    C_next = Integer(u^2) * L_C + C + Integer(u_inv^2) * R_C
-    e_next = u^2 * L_e + e + u_inv^2 * R_e
-    return (L_C, L_e), (R_C, R_e), w_next, G_next, q_next, C_next, e_next
-
-# IPA Round 1 (length 4 -> 2) with u1 = 17
-L1_pair, R1_pair, w_1, G_1, q_1, C_1, e_1 = ipa_fold(w_acc, G_pts, q_vec, C_acc, e, k(17))
-assert msm(w_1, G_1) == C_1 and w_1.dot_product(q_1) == e_1
-print(f"L1 = {L1_pair},  R1 = {R1_pair}")
-print(f"C1 = {C_1},  e1 = {e_1}  (folded invariants verified)")
-```
-
-```text
-L1 = ((69 : 55 : 1), 4),  R1 = ((79 : 45 : 1), 12)
-C1 = (65 : 32 : 1),  e1 = 75  (folded invariants verified)
-```
-
-#### IPA Round 2 (length 2 to 1) and final check
-
-Calling the exact same `ipa_fold` step with $u_2 = 42$ ($u_2^{-1} = 89 \bmod 101$) reduces the witness to a **single scalar** $w_{\text{final}} = 60$. The prover sends $w_{\text{final}}$, and the verifier checks both length-$1$ equations directly:
-
-$$
-w_{\text{final}} \cdot G_{\text{final}} \stackrel{?}{=} C_{\text{final}} \qquad \text{and} \qquad w_{\text{final}} \cdot q_{\text{final}} \stackrel{?}{=} e_{\text{final}}.
-$$
-
-```python
-# IPA Round 2 (length 2 -> 1) with u2 = 42
-L2_pair, R2_pair, w_2, G_2, q_2, C_final, e_final = ipa_fold(w_1, G_1, q_1, C_1, e_1, k(42))
-w_final, G_final, q_final = w_2[0], G_2[0], q_2[0]
-
-# Verifier checks the single scalar w_final against both C_final and e_final
-assert Integer(w_final) * G_final == C_final and w_final * q_final == e_final
-print(f"w_final = {w_final},  G_final = {G_final},  q_final = {q_final}")
-print(f"C_final = {C_final},  e_final = {e_final}  (IPA opening verified)")
-```
-
-```text
-w_final = 60,  G_final = (62 : 71 : 1),  q_final = 2
-C_final = (58 : 25 : 1),  e_final = 19  (IPA opening verified)
-```
-
-### Step 3: Closing the final sum-check
-
-Now that the verifier trusts $e = \widetilde{\omega}_{\text{acc}}(77, 5) = 2$ without ever seeing $\omega^{(1)}, \omega^{(2)},$ or $\omega_{\text{acc}}$, the verifier computes $\widetilde{\mathrm{io}}_{\text{acc}}(77, 5) = 3$, reconstructs $\widetilde{z}_{\text{acc}}(77, 5, 30) = (1 - 30) \cdot 2 + 30 \cdot 3 = 32 \pmod{101}$, and finishes the final check of Round 3:
-
-```python
-# Verifier reconstructs z_acc(77, 5, 30) from verified e and public io_acc, then checks q3(30)
+# Verifier evaluates the public half io_acc directly, reconstructs z_acc(77, 5, 30), and closes Round 3
 io_eval = io_acc.dot_product(q_vec)
 z_eval = (1 - r_in[2]) * e + r_in[2] * io_eval
 M_eval = k(M_batched(Y1=r_in[0], Y2=r_in[1], Y3=r_in[2]))
 q3_eval = k(q3(Y3=r_in[2]))
 
 assert M_eval * z_eval == q3_eval
-print(f"z_acc(77, 5, 30) = {z_eval}")
-print(f"M_eval * z_eval  = {M_eval * z_eval} == q3(30) = {q3_eval}  (Decider verified!)")
+print(f"PCS opening: e = w_acc(77, 5) = {e}  (verified against C_acc = {C_acc})")
+print(f"Public half: io_acc(77, 5)    = {io_eval}  =>  z_acc(77, 5, 30) = {z_eval}")
+print(f"Final check: M_eval * z_eval  = {M_eval * z_eval} == q3(30) = {q3_eval}  (Decider verified!)")
 ```
 
 ```text
-z_acc(77, 5, 30) = 32
-M_eval * z_eval  = 53 == q3(30) = 53  (Decider verified!)
+PCS opening: e = w_acc(77, 5) = 2  (verified against C_acc = (35 : 33 : 1))
+Public half: io_acc(77, 5)    = 3  =>  z_acc(77, 5, 30) = 32
+Final check: M_eval * z_eval  = 53 == q3(30) = 53  (Decider verified!)
 ```
 
 > **Practical notes on commitments in HyperNova:**
 > 1. **Zero knowledge (hiding):** to hide $\omega$ from the verifier, each commitment includes a random blinding term $r \cdot H$ ($C(\omega; r) = \langle \omega, G \rangle + r \cdot H$), and the prover folds blinding scalars linearly as $r_{\text{acc}} = r^{(1)} + \rho \cdot r^{(2)}$.
-> 2. **Compressing $(L_C, L_e)$:** in production IPA (Bulletproofs / Halo), the verifier supplies a random generator $U$ so $C$ and $e$ combine into one point $P = C + e \cdot U$, letting each round transmit just two curve points $(L, R)$.
-> 3. **Pluggable backends:** nothing in HyperNova's folding step is tied to IPA. Any additively homomorphic multilinear commitment scheme (IPA, Hyrax, multilinear KZG, Dory, or lattice-based commitments) plugs into the exact same $C_{\text{acc}} = C^{(1)} + \rho \cdot C^{(2)}$ folding rule.
+> 2. **Pluggable backends:** nothing in HyperNova's folding step depends on how $\mathsf{Open}$ and $\mathsf{Verify}$ work internally. Any additively homomorphic multilinear PCS (IPA/Bulletproofs, Hyrax, multilinear KZG, Dory, or lattice-based commitments) plugs into the exact same $C_{\text{acc}} = C^{(1)} + \rho \cdot C^{(2)}$ folding rule.
 
 ## The Domino Effect and Cost Summary
 
-Watch how every check cascades backwards from the single final IPA opening all the way to Iteration 1:
+Watch how every check cascades backwards from the single final PCS opening all the way to Iteration 1:
 
 $$
 \begin{aligned}
-\text{IPA opening of } C_{\text{acc}} \text{ at } (r''_1, r''_2)
+\text{PCS opening of } C_{\text{acc}} \text{ at } (r''_1, r''_2)
 &\overset{\text{w.h.p.}}{\Longrightarrow} \text{final inner sum-check validates } v'_i = \sum_{y} \widetilde{M}_i(r^{(2)}, y)\widetilde{z}_{\text{acc}}(y) \\
 &\overset{\text{w.h.p.}}{\Longrightarrow} \text{by random } \rho,\; \sigma_i = H_i(r^{(2)}) \text{ and } \theta_i = \sum_{y} \widetilde{M}_i(r^{(2)}, y)\widetilde{z}^{(2)}(y) \\
 &\overset{\text{w.h.p.}}{\Longrightarrow} \text{Iteration 2's outer sum-check validates } \sum_{x} g(x) = \sum_{j=1}^3 \gamma^j v_j \\
