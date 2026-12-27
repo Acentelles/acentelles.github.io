@@ -11,6 +11,7 @@ const publications = defineCollection({
     date: z.string(), // YYYY-MM or YYYY-MM-DD for chronological sorting
     venue: z.string(),
     venueShort: z.string().optional(), // e.g. "PQCrypto 2026"
+    venueUrl: z.string().url().optional(),
     doiUrl: z.string().url().optional(),
     eprint: z.string().optional(), // e.g. "2026/3543"
     eprintUrl: z.string().url().optional(),

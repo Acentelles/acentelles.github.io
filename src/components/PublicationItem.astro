@@ -21,10 +21,10 @@ const bibtexId = `bibtex-${entry.id}`;
     <span class="pub-year">{data.year}</span>
     {
       data.venueShort && (
-        data.doiUrl ? (
+        data.venueUrl ? (
           <a
             class="pub-venue-badge"
-            href={data.doiUrl}
+            href={data.venueUrl}
             target="_blank"
             rel="noopener noreferrer"
             title={data.venue}
@@ -32,7 +32,7 @@ const bibtexId = `bibtex-${entry.id}`;
             {data.venueShort}
           </a>
         ) : (
-          <span class="pub-venue-badge">{data.venueShort}</span>
+          <span class="pub-venue-badge" title={data.venue}>{data.venueShort}</span>
         )
       )
     }
@@ -85,26 +85,26 @@ const bibtexId = `bibtex-${entry.id}`;
 
     <div class="pub-actions">
       {
-        data.doiUrl && (
-          <a
-            class="action-chip primary"
-            href={data.doiUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            DOI ↗
-          </a>
-        )
-      }
-      {
         data.eprintUrl && (
           <a
-            class={`action-chip${data.doiUrl ? '' : ' primary'}`}
+            class="action-chip primary"
             href={data.eprintUrl}
             target="_blank"
             rel="noopener noreferrer"
           >
             ePrint ↗
+          </a>
+        )
+      }
+      {
+        data.doiUrl && (
+          <a
+            class="action-chip"
+            href={data.doiUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            DOI ↗
           </a>
         )
       }

@@ -6,8 +6,9 @@ authors:
   - "Andrew Mendelsohn"
 year: 2026
 date: "2026-04-14"
-venue: "PQCrypto 2026 (LNCS 16295, pp. 252-286, Springer) · Cryptology ePrint Archive 2026/148"
+venue: "PQCrypto 2026 (LNCS 16491, pp. 252-286, Springer) · Cryptology ePrint Archive 2026/148"
 venueShort: "PQCrypto 2026"
+venueUrl: "https://pqcrypto2026.irisa.fr/"
 doiUrl: "https://doi.org/10.1007/978-3-032-22695-2_9"
 eprint: "2026/148"
 eprintUrl: "https://eprint.iacr.org/2026/148"
@@ -25,7 +26,7 @@ bibtex: |
     title     = {{ABBA}: Lattice-based Commitments from Commutators},
     booktitle = {Post-Quantum Cryptography (PQCrypto 2026)},
     series    = {Lecture Notes in Computer Science},
-    volume    = {16295},
+    volume    = {16491},
     pages     = {252--286},
     publisher = {Springer},
     year      = {2026},
