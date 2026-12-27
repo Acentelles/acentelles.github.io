@@ -31,5 +31,6 @@
 
 ## 2026-12-27
 
-- Added conference venue and DOI support (`venueShort`, `doiUrl` in `src/content.config.ts`, `src/components/PublicationItem.astro`, `src/styles/global.css`) and updated ABBA (`src/content/publications/abba.md`, commit `8029734`) to **PQCrypto 2026** (LNCS 16295, pp. 252-286, Springer, DOI `10.1007/978-3-032-22695-2_9`, `@inproceedings` BibTeX); `npm run build` passed (0 errors, 661 ms).
-- Next step: push `main` to `origin` when the user confirms so `https://acentelles.github.io/` redeploys with the PQCrypto 2026 venue.
+- Added conference venue and DOI support (`venueShort`, `doiUrl` in `src/content.config.ts`, `src/components/PublicationItem.astro`, `src/styles/global.css`) and updated ABBA (`src/content/publications/abba.md`, commit `8029734`) to **PQCrypto 2026** (Springer, DOI `10.1007/978-3-032-22695-2_9`, `@inproceedings` BibTeX); pushed to `origin/main` (`e997ba2`), Actions run `52033506567` succeeded.
+- Fixed PQCrypto 2026 badge link and LNCS volume (`src/content.config.ts`, `src/components/PublicationItem.astro`, `src/content/publications/abba.md`, commit `59d1e97`): verified via Crossref that DOI `10.1007/978-3-032-22695-2_9` is valid but `link.springer.com` is currently returning `503 Backend is unhealthy`; added `venueUrl` pointing the `PQCrypto 2026` badge to `https://pqcrypto2026.irisa.fr/` (HTTP 200), restored `ePrint ↗` as primary chip ahead of `DOI ↗`, and corrected LNCS volume from `16295` to `16491`; `npm run build` passed (0 errors).
+- Next step: push `main` to `origin` when the user confirms so `https://acentelles.github.io/` redeploys with the updated PQCrypto 2026 link and LNCS 16491 citation.
