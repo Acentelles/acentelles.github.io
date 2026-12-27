@@ -453,6 +453,22 @@ main {
   color: var(--ink-muted);
 }
 
+.pub-venue-badge {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 500;
+  color: var(--bg);
+  background-color: var(--accent);
+  padding: 0.16rem 0.46rem;
+  border-radius: var(--radius-sm);
+  width: fit-content;
+  text-decoration: none;
+}
+
+.pub-venue-badge:hover {
+  background-color: var(--accent-hover);
+}
+
 .pub-id-badge {
   font-family: var(--font-mono);
   font-size: 0.72rem;

@@ -5,8 +5,10 @@ authors:
   - "Alberto Centelles"
   - "Andrew Mendelsohn"
 year: 2026
-date: "2026-01-20"
-venue: "Cryptology ePrint Archive, Paper 2026/148"
+date: "2026-04-14"
+venue: "PQCrypto 2026 (LNCS 16295, pp. 252-286, Springer) · Cryptology ePrint Archive 2026/148"
+venueShort: "PQCrypto 2026"
+doiUrl: "https://doi.org/10.1007/978-3-032-22695-2_9"
 eprint: "2026/148"
 eprintUrl: "https://eprint.iacr.org/2026/148"
 codeUrl: "https://github.com/Acentelles/ABBA-LEAN"
@@ -18,12 +20,17 @@ highlights:
   - "Proves statistical uniformity and reductions from worst-case lattice problems (SIVP) to commutator-SIS on structured quaternionic lattices."
   - "Replaces Ajtai commitments in Neo, obtaining a 25% commitment size reduction with comparable efficiency."
 bibtex: |
-  @misc{cryptoeprint:2026/148,
-    author       = {Alberto Centelles and Andrew Mendelsohn},
-    title        = {{ABBA}: Lattice-based Commitments from Commutators},
-    howpublished = {Cryptology {ePrint} Archive, Paper 2026/148},
-    year         = {2026},
-    url          = {https://eprint.iacr.org/2026/148}
+  @inproceedings{centelles2026abba,
+    author    = {Alberto Centelles and Andrew Mendelsohn},
+    title     = {{ABBA}: Lattice-based Commitments from Commutators},
+    booktitle = {Post-Quantum Cryptography (PQCrypto 2026)},
+    series    = {Lecture Notes in Computer Science},
+    volume    = {16295},
+    pages     = {252--286},
+    publisher = {Springer},
+    year      = {2026},
+    doi       = {10.1007/978-3-032-22695-2_9},
+    note      = {Cryptology ePrint Archive, Paper 2026/148}
   }
 ---
 

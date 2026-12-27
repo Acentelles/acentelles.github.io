@@ -20,6 +20,23 @@ const bibtexId = `bibtex-${entry.id}`;
   <div class="pub-rail">
     <span class="pub-year">{data.year}</span>
     {
+      data.venueShort && (
+        data.doiUrl ? (
+          <a
+            class="pub-venue-badge"
+            href={data.doiUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            title={data.venue}
+          >
+            {data.venueShort}
+          </a>
+        ) : (
+          <span class="pub-venue-badge">{data.venueShort}</span>
+        )
+      )
+    }
+    {
       data.eprint && data.eprintUrl ? (
         <a
           class="pub-id-badge"
@@ -32,9 +49,9 @@ const bibtexId = `bibtex-${entry.id}`;
         </a>
       ) : data.eprint ? (
         <span class="pub-id-badge">ePrint {data.eprint}</span>
-      ) : (
+      ) : !data.venueShort ? (
         <span class="pub-id-badge">Preprint</span>
-      )
+      ) : null
     }
   </div>
 
@@ -68,9 +85,21 @@ const bibtexId = `bibtex-${entry.id}`;
 
     <div class="pub-actions">
       {
-        data.eprintUrl && (
+        data.doiUrl && (
           <a
             class="action-chip primary"
+            href={data.doiUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            DOI ↗
+          </a>
+        )
+      }
+      {
+        data.eprintUrl && (
+          <a
+            class={`action-chip${data.doiUrl ? '' : ' primary'}`}
             href={data.eprintUrl}
             target="_blank"
             rel="noopener noreferrer"
