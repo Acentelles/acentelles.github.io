@@ -891,6 +891,6 @@ $\sum_{x_1 \in \{0,1\}}\sum_{x_2 \in \{0,1\}} Q(x_1, x_2) = 0$ the verifier was 
     
 Since $Q(r) = G(r) \cdot \widetilde{eq}((\beta_1, \beta_2), r)$ the verifier had to compute $\sum_{y\in \{0,1\}^{3}} \widetilde{M}_j(r,y) \cdot \widetilde{z}(y)$ for $j \in \{1,2,3\}$. Thus he asked the prover for help and engaged in a batched inner sum-check.
 
-**The main idea of HyperNova will be to fold or delay the computation of any inner sum-check**. This is explored in [part 2: HyperNova by Hand](/writing/hypernova-by-hand).
+**The main idea of HyperNova will be to fold or delay the computation of any inner sum-check**. This is explored in [part 2: HyperNova by Hand](/blog/hypernova-by-hand).
 
 Thanks for reading!

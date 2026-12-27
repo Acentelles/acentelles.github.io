@@ -16,9 +16,9 @@ const {
 
 const pathname = Astro.url.pathname;
 const talks = (await getCollection('talks')).filter((t) => !t.data.draft);
-const posts = (await getCollection('writing')).filter((p) => !p.data.draft);
+const posts = (await getCollection('blog')).filter((p) => !p.data.draft);
 const hasTalks = talks.length > 0;
-const hasWriting = posts.length > 0;
+const hasBlog = posts.length > 0;
 ---
 
 <!doctype html>
@@ -64,9 +64,9 @@ const hasWriting = posts.length > 0;
             )
           }
           {
-            hasWriting && (
-              <a href="/writing" aria-current={pathname.startsWith('/writing') ? 'page' : undefined}>
-                Writing
+            hasBlog && (
+              <a href="/blog" aria-current={pathname.startsWith('/blog') ? 'page' : undefined}>
+                Blog
               </a>
             )
           }

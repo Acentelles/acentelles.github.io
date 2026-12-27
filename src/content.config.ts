@@ -43,8 +43,8 @@ const talks = defineCollection({
   }),
 });
 
-const writing = defineCollection({
-  loader: glob({ pattern: '**/*.md', base: './src/content/writing' }),
+const blog = defineCollection({
+  loader: glob({ pattern: '**/*.md', base: './src/content/blog' }),
   schema: z.object({
     title: z.string(),
     date: z.string(),
@@ -60,4 +60,4 @@ const writing = defineCollection({
   }),
 });
 
-export const collections = { publications, talks, writing };
+export const collections = { publications, talks, blog };

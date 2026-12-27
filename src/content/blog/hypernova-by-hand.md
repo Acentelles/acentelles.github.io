@@ -21,7 +21,7 @@ This article was originally written on a SageMath Jupyter notebook, which can be
 
 ## Folding CCS relations in HyperNova
 
-In [part 1](/writing/superspartan-by-hand), we managed to verify the validity of a CCS relation using the sum-check. The goal was to get ourselves familiar with the mechanics of the protocol. In particular, we saw that two sum-checks are run for such a CCS relation, and how the two sum-checks relate.
+In [part 1](/blog/superspartan-by-hand), we managed to verify the validity of a CCS relation using the sum-check. The goal was to get ourselves familiar with the mechanics of the protocol. In particular, we saw that two sum-checks are run for such a CCS relation, and how the two sum-checks relate.
 
 - **Outer sum-check**: $0 = G(x)$ for all $x \in \{0,1\}^2$.
 - **(Batched) inner sum-checks**: $v_j = \sum_{y\in \{0,1\}^{3}} \widetilde{M}_j(r,y) \cdot \widetilde{z}(y)$

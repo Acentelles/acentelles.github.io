@@ -8,7 +8,7 @@ const publications = (await getCollection('publications'))
   .filter((entry) => !entry.data.draft)
   .sort((a, b) => b.data.date.localeCompare(a.data.date));
 
-const posts = (await getCollection('writing'))
+const posts = (await getCollection('blog'))
   .filter((entry) => !entry.data.draft)
   .sort((a, b) => {
     const byDate = b.data.date.localeCompare(a.data.date);
@@ -117,17 +117,17 @@ const allTags = Array.from(
 
   {
     posts.length > 0 && (
-      <section id="writing" class="section" aria-labelledby="writing-heading">
+      <section id="blog" class="section" aria-labelledby="blog-heading">
         <div class="section-header">
-          <h2 id="writing-heading" class="section-title">Technical Writing</h2>
+          <h2 id="blog-heading" class="section-title">Blog</h2>
           <span class="section-count">
-            {posts.length} {posts.length === 1 ? 'article' : 'articles'}
+            {posts.length} {posts.length === 1 ? 'post' : 'posts'}
           </span>
         </div>
 
         <ol class="pub-list">
           {posts.map((post) => {
-            const href = post.data.externalUrl ?? `/writing/${post.id}`;
+            const href = post.data.externalUrl ?? `/blog/${post.id}`;
             const external = Boolean(post.data.externalUrl);
             const year = post.data.date.slice(0, 4);
             return (

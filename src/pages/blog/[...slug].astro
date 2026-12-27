@@ -4,7 +4,7 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
 import { profile } from '../../data/profile';
 
 export async function getStaticPaths() {
-  const posts = (await getCollection('writing'))
+  const posts = (await getCollection('blog'))
     .filter((entry) => !entry.data.draft)
     .sort((a, b) => {
       const byDate = b.data.date.localeCompare(a.data.date);
@@ -28,8 +28,8 @@ export async function getStaticPaths() {
 }
 
 interface Props {
-  posts: CollectionEntry<'writing'>[];
-  post?: CollectionEntry<'writing'>;
+  posts: CollectionEntry<'blog'>[];
+  post?: CollectionEntry<'blog'>;
 }
 
 const { posts, post } = Astro.props;
@@ -108,15 +108,15 @@ const headings = rendered
         </div>
 
         <nav class="article-footer-nav" aria-label="Article navigation">
-          <a href="/writing" class="action-chip">← All Writing</a>
+          <a href="/blog" class="action-chip">← All Blog Posts</a>
           <div class="series-nav-links">
             {prevPost && (
-              <a href={`/writing/${prevPost.id}`} class="action-chip">
+              <a href={`/blog/${prevPost.id}`} class="action-chip">
                 ← Part {prevPost.data.seriesPart}: {prevPost.data.title}
               </a>
             )}
             {nextPost && (
-              <a href={`/writing/${nextPost.id}`} class="action-chip primary">
+              <a href={`/blog/${nextPost.id}`} class="action-chip primary">
                 Part {nextPost.data.seriesPart}: {nextPost.data.title} →
               </a>
             )}
@@ -125,17 +125,17 @@ const headings = rendered
       </article>
     </BaseLayout>
   ) : (
-    <BaseLayout title={`Writing, ${profile.name}`}>
+    <BaseLayout title={`Blog, ${profile.name}`}>
       <section class="section" style="padding-top: 0;">
         <div class="section-header">
-          <h1 class="section-title">Technical Writing</h1>
+          <h1 class="section-title">Blog</h1>
           <span class="section-count">
-            {posts.length} {posts.length === 1 ? 'article' : 'articles'}
+            {posts.length} {posts.length === 1 ? 'post' : 'posts'}
           </span>
         </div>
         <ol class="pub-list">
           {posts.map((entry) => {
-            const href = entry.data.externalUrl ?? `/writing/${entry.id}`;
+            const href = entry.data.externalUrl ?? `/blog/${entry.id}`;
             const external = Boolean(entry.data.externalUrl);
             const year = entry.data.date.slice(0, 4);
             return (
