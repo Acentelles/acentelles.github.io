@@ -12,12 +12,7 @@ export const profile = {
   affiliations: [
     { name: 'Imperial College London', url: 'https://www.imperial.ac.uk' },
   ],
-  previousOrganizations: [
-    'a16z',
-    'ICME Labs',
-    'Heliax (Anoma)',
-    'Adjoint',
-  ],
+  previousOrganizations: [] as string[],
   location: 'London, UK',
   email: 'zk_albi@proton.me',
   tagline:
