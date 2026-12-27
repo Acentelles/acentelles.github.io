@@ -28,3 +28,8 @@
 - Archived the two existing 2024 Jekyll posts from `Acentelles/acentelles.github.io` (`a422765`) locally to `archive/jekyll-2024-posts/` (`2024-08-05-hypernova-by-hand.md`, 40,166 B; `2024-08-05-superspartan-by-hand.md`, 33,172 B), deleted the temporary remote `archive/jekyll-2024` branch, pushed `main` (`98a94f6`), made `Acentelles/acentelles.github.io` public, enabled GitHub Pages (`build_type: workflow`), and ran deploy workflow `51987061341` (build 23 s, deploy 9 s, status: `success`).
 - Live URL: `https://acentelles.github.io/`.
 - Next step: optionally purchase and attach `albertocentelles.com` later, and add talks or technical writing when ready.
+
+## 2026-12-27
+
+- Added conference venue and DOI support (`venueShort`, `doiUrl` in `src/content.config.ts`, `src/components/PublicationItem.astro`, `src/styles/global.css`) and updated ABBA (`src/content/publications/abba.md`, commit `8029734`) to **PQCrypto 2026** (LNCS 16295, pp. 252-286, Springer, DOI `10.1007/978-3-032-22695-2_9`, `@inproceedings` BibTeX); `npm run build` passed (0 errors, 661 ms).
+- Next step: push `main` to `origin` when the user confirms so `https://acentelles.github.io/` redeploys with the PQCrypto 2026 venue.
