@@ -93,65 +93,84 @@ which satisfies $C(\omega^{(1)}) + \rho \cdot C(\omega^{(2)}) = C(\omega^{(1)} +
 ```python
 # Shared setup from Part 1 over GF(101)
 k = GF(101)
-R = PolynomialRing(k, 10, "x1, x2, y1, y2, y3, x11, x22, y11, y22, y33")
-x1, x2, y1, y2, y3, x11, x22, y11, y22, y33 = R.gens()
+R = PolynomialRing(k, 5, "X1, X2, Y1, Y2, Y3")
+X1, X2, Y1, Y2, Y3 = R.gens()
 
-eqx = ((1 - x1)*(1 - x11) + x1*x11) * ((1 - x2)*(1 - x22) + x2*x22)
-eqy = ((1 - y1)*(1 - y11) + y1*y11) * ((1 - y2)*(1 - y22) + y2*y22) * ((1 - y3)*(1 - y33) + y3*y33)
-row = x1 + 2*x2
-col = y1 + 2*y2 + 4*y3
+def bits(d):
+    return [tuple((i >> j) & 1 for j in range(d)) for i in range(2^d)]
 
-M1 = Matrix(k, [[1,1,0,0,0,0,0,0],[0,0,0,0,1,0,0,0],[0,0,1,0,0,0,0,0],[0,0,0,0,0,0,0,0]])
-M2 = Matrix(k, [[0,0,0,0,0,0,0,1],[0,0,0,1,0,0,0,0],[0,0,0,0,0,1,0,0],[0,0,0,0,0,0,0,0]])
-M3 = Matrix(k, [[0,0,1,0,0,0,0,0],[0,0,0,0,0,1,0,0],[0,0,0,0,0,0,1,0],[0,0,0,0,0,0,0,0]])
+def eq(a, b):
+    res = k(1)
+    for ai, bi in zip(a, b):
+        res *= (1 - ai) * (1 - bi) + ai * bi
+    return res
 
-def Mi_linear(Mi):
-    return sum([
-        Mi[Integer(row(x1=a1, x2=a2))][Integer(col(y1=b1, y2=b2, y3=b3))]
-        * eqx(x1=a1, x2=a2, x11=x11, x22=x22)
-        * eqy(y1=b1, y2=b2, y3=b3, y11=y11, y22=y22, y33=y33)
-        for a1 in [0,1] for a2 in [0,1]
-        for b1 in [0,1] for b2 in [0,1] for b3 in [0,1]
-    ])
+M1 = Matrix(k, [
+    [1, 1, 0, 0, 0, 0, 0, 0],
+    [0, 0, 0, 0, 1, 0, 0, 0],
+    [0, 0, 1, 0, 0, 0, 0, 0],
+    [0, 0, 0, 0, 0, 0, 0, 0],
+])
+M2 = Matrix(k, [
+    [0, 0, 0, 0, 0, 0, 0, 1],
+    [0, 0, 0, 1, 0, 0, 0, 0],
+    [0, 0, 0, 0, 0, 1, 0, 0],
+    [0, 0, 0, 0, 0, 0, 0, 0],
+])
+M3 = Matrix(k, [
+    [0, 0, 1, 0, 0, 0, 0, 0],
+    [0, 0, 0, 0, 0, 1, 0, 0],
+    [0, 0, 0, 0, 0, 0, 1, 0],
+    [0, 0, 0, 0, 0, 0, 0, 0],
+])
 
-def z_linear(zi):
-    return sum([
-        zi[Integer(col(y1=b1, y2=b2, y3=b3))]
-        * eqy(y1=b1, y2=b2, y3=b3, y11=y11, y22=y22, y33=y33)
-        for b1 in [0,1] for b2 in [0,1] for b3 in [0,1]
-    ])
+def mle_matrix(M):
+    return sum(
+        M[r][c] * eq(x, (X1, X2)) * eq(y, (Y1, Y2, Y3))
+        for r, x in enumerate(bits(2))
+        for c, y in enumerate(bits(3))
+        if M[r][c] != 0
+    )
 
-def Mi_z_prod(Mi_mle, z_mle):
-    return sum([
-        Mi_mle(y11=b1, y22=b2, y33=b3) * z_mle(y11=b1, y22=b2, y33=b3)
-        for b1 in [0,1] for b2 in [0,1] for b3 in [0,1]
-    ])
+def mle_vec(z):
+    return sum(z[c] * eq(y, (Y1, Y2, Y3)) for c, y in enumerate(bits(3)))
 
-M1_mle, M2_mle, M3_mle = Mi_linear(M1), Mi_linear(M2), Mi_linear(M3)
+def eval_H(M_mle, z_mle):
+    return sum(
+        M_mle(Y1=b1, Y2=b2, Y3=b3) * z_mle(Y1=b1, Y2=b2, Y3=b3)
+        for b1, b2, b3 in bits(3)
+    )
+
+M_mles = [mle_matrix(M) for M in (M1, M2, M3)]
 ```
 
 ```python
-# Elliptic curve of exact prime order 101 matching our scalar field GF(101)
+# Elliptic curve of prime order 101 matching our scalar field GF(101)
 E = EllipticCurve(GF(89), [1, 9])
 G_pts = [E(0, 3), E(1, 10), E(3, 22), E(5, 36)]
 
 def msm(scalars, bases):
-    return sum(Integer(s) * B for s, B in zip(scalars, bases))
+    # Lift GF(101) scalars to ZZ for elliptic-curve scalar multiplication
+    return sum((Integer(s) * B for s, B in zip(scalars, bases)), E(0))
 
-# Two Fibonacci iterations split into private witness w (y3=0) and public io (y3=1, ending in u=1)
+# Two Fibonacci iterations split into private witness w (Y3=0) and public io (Y3=1, ending in u=1)
 w1, io1 = vector(k, [0, 1, 1, 2]), vector(k, [3, 6, 6, 1])
 w2, io2 = vector(k, [1, 1, 2, 3]), vector(k, [6, 18, 36, 1])
 z1 = vector(k, list(w1) + list(io1))
 z2 = vector(k, list(w2) + list(io2))
-z1_mle, z2_mle = z_linear(z1), z_linear(z2)
+z1_mle, z2_mle = mle_vec(z1), mle_vec(z2)
 
 # Prover commits to each private witness
 C1, C2 = msm(w1, G_pts), msm(w2, G_pts)
-(E.order(), C1, C2)
+print(f"|E(F_89)| = {E.order()}")
+print(f"C1 = {C1}")
+print(f"C2 = {C2}")
 ```
 
 ```text
-(101, (73 : 13 : 1), (32 : 71 : 1))
+|E(F_89)| = 101
+C1 = (73 : 13 : 1)
+C2 = (32 : 71 : 1)
 ```
 
 ## Iteration 1 (Base Case: CCCS to LCCCS)
@@ -168,26 +187,30 @@ The verifier samples $\beta^{(1)} = (91, 30)$ (pinned here so the walkthrough st
 
 ```python
 # Prover builds G^(1) and Q^(1); Verifier samples beta^(1) = (91, 30)
-H1, H2, H3 = Mi_z_prod(M1_mle, z1_mle), Mi_z_prod(M2_mle, z1_mle), Mi_z_prod(M3_mle, z1_mle)
-G_poly1 = H1 * H2 - H3
+H1 = [eval_H(M, z1_mle) for M in M_mles]
+G_poly1 = H1[0] * H1[1] - H1[2]
 
 beta1 = (k(91), k(30))
-Q_poly1 = G_poly1 * eqx(x1=beta1[0], x2=beta1[1])
+Q_poly1 = G_poly1 * eq(beta1, (X1, X2))
 
-# Round 1: Prover sends s1(X1); Verifier checks sum == 0, deg <= 3, samples r1_1 = 95
-s1 = sum([Q_poly1(x22=a2) for a2 in [0,1]])
+# Round 1: Prover sends s1(X1); Verifier checks sum == 0 and deg <= 3, samples r1_1 = 95
+s1 = sum(Q_poly1(X2=a2) for a2 in [0, 1])
 r1 = (k(95), k(70))
-r1_ok = (s1(x11=0) + s1(x11=1) == 0 and s1.degree(x11) <= 3)
+assert s1(X1=0) + s1(X1=1) == 0 and s1.degree(X1) <= 3
 
-# Round 2: Prover sends s2(X2); Verifier checks sum == s1(95), deg <= 3, samples r1_2 = 70
-s2 = Q_poly1(x11=r1[0])
-r2_ok = (s2(x22=0) + s2(x22=1) == s1(x11=r1[0]) and s2.degree(x22) <= 3)
+# Round 2: Prover sends s2(X2); Verifier checks sum == s1(95) and deg <= 3, samples r1_2 = 70
+s2 = Q_poly1(X1=r1[0])
+assert s2(X2=0) + s2(X2=1) == s1(X1=r1[0]) and s2.degree(X2) <= 3
 
-(s1, s2, r1_ok, r2_ok)
+print(f"s1(X1) = {s1}")
+print(f"s2(X2) = {s2}")
+print("Round 1 & 2 checks passed.")
 ```
 
 ```text
-(-37*x11^3 - 35*x11^2 - 29*x11, 13*x22^3 + 7*x22^2 - 27*x22 - 28, True, True)
+s1(X1) = -37*X1^3 - 35*X1^2 - 29*X1
+s2(X2) = 13*X2^3 + 7*X2^2 - 27*X2 - 28
+Round 1 & 2 checks passed.
 ```
 
 At the end of Round 2, the verifier must check $s_2(r^{(1)}_2) = \widetilde{eq}(\beta^{(1)}, r^{(1)}) \cdot G^{(1)}(r^{(1)})$. The prover sends the three claimed scalar values
@@ -204,17 +227,17 @@ $$
 
 ```python
 # Prover sends claimed evaluations (v1, v2, v3) at r^(1) = (95, 70)
-v1 = H1(x11=r1[0], x22=r1[1])
-v2 = H2(x11=r1[0], x22=r1[1])
-v3 = H3(x11=r1[0], x22=r1[1])
+v = [k(H(X1=r1[0], X2=r1[1])) for H in H1]
 
 # Verifier checks outer sum-check against s2(70)
-outer1_ok = (s2(x22=r1[1]) == (v1 * v2 - v3) * eqx(x1=beta1[0], x2=beta1[1], x11=r1[0], x22=r1[1]))
-((v1, v2, v3), outer1_ok)
+assert k(s2(X2=r1[1])) == (v[0] * v[1] - v[2]) * eq(beta1, r1)
+print(f"v = {v}")
+print("Outer sum-check verified.")
 ```
 
 ```text
-((37, -48, -8), True)
+v = [37, 53, 93]
+Outer sum-check verified.
 ```
 
 Here is where HyperNova diverges from SuperSpartan: **we stop here.** Instead of running a 3-round inner sum-check to verify $(v_1, v_2, v_3)$, we package those unverified claims into our first accumulated LCCCS instance:
@@ -223,7 +246,7 @@ $$
 R_{\text{acc}}^{(1)} = \bigl(C^{(1)},\; u^{(1)} = 1,\; \mathrm{io}^{(1)},\; r^{(1)} = (95, 70),\; \{v_1, v_2, v_3\}\bigr) \in \mathcal{R}_{\text{LCCCS}}.
 $$
 
-Checking $R_{\text{acc}}^{(1)}$ later will prove that $(v_1, v_2, v_3)$ were honest, which by the check `outer1_ok` above proves that Iteration 1's CCS relation held.
+Checking $R_{\text{acc}}^{(1)}$ later will prove that $(v_1, v_2, v_3)$ were honest, which by the check above proves that Iteration 1's CCS relation held.
 
 ## Iteration 2 (Multi-Folding: LCCCS + CCCS to LCCCS)
 
@@ -243,16 +266,15 @@ Defining $L_j(X) := \widetilde{eq}(r^{(1)}, X) \cdot H_j(X)$ (individual degree 
 
 ```python
 # Rewrite the three LCCCS claims v_j = H_j(r^(1)) as hypercube sums over {0,1}^2
-L1 = eqx(x1=r1[0], x2=r1[1]) * H1
-L2 = eqx(x1=r1[0], x2=r1[1]) * H2
-L3 = eqx(x1=r1[0], x2=r1[1]) * H3
+L = [eq(r1, (X1, X2)) * H for H in H1]
 
-# Sanity check: Lemma 6 identity holds on L1
-sum([L1(x11=a1, x22=a2) for a1 in [0,1] for a2 in [0,1]]) == v1
+# Sanity check: Lemma 6 identity holds for all three claims
+assert [k(sum(Lj(X1=a1, X2=a2) for a1, a2 in bits(2))) for Lj in L] == v
+print("Lemma 6 hypercube sums match v:", v)
 ```
 
 ```text
-True
+Lemma 6 hypercube sums match v: [37, 53, 93]
 ```
 
 ### Batching all four sums into one outer sum-check
@@ -275,19 +297,20 @@ gamma = k(23)
 beta2 = (k(26), k(39))
 
 # Prover builds incoming G^(2), Q^(2), and combined polynomial g(X)
-H2_1, H2_2, H2_3 = Mi_z_prod(M1_mle, z2_mle), Mi_z_prod(M2_mle, z2_mle), Mi_z_prod(M3_mle, z2_mle)
-G_poly2 = H2_1 * H2_2 - H2_3
-Q_poly2 = G_poly2 * eqx(x1=beta2[0], x2=beta2[1])
+H2 = [eval_H(M, z2_mle) for M in M_mles]
+G_poly2 = H2[0] * H2[1] - H2[2]
+Q_poly2 = G_poly2 * eq(beta2, (X1, X2))
 
-g_lcccs = gamma * L1 + gamma^2 * L2 + gamma^3 * L3
+g_lcccs = sum(gamma^(j + 1) * Lj for j, Lj in enumerate(L))
 g = g_lcccs + gamma^4 * Q_poly2
-target_g = gamma * v1 + gamma^2 * v2 + gamma^3 * v3 + gamma^4 * 0
+target_g = sum(gamma^(j + 1) * vj for j, vj in enumerate(v))
 
-(target_g, sum([g(x11=a1, x22=a2) for a1 in [0,1] for a2 in [0,1]]) == target_g)
+assert k(sum(g(X1=a1, X2=a2) for a1, a2 in bits(2))) == target_g
+print(f"target_g = {target_g} (hypercube sum verified)")
 ```
 
 ```text
-(30, True)
+target_g = 30 (hypercube sum verified)
 ```
 
 #### Combined outer sum-check (Rounds 1 and 2)
@@ -296,36 +319,43 @@ Prover and verifier now run one 2-round sum-check on $\sum_{x \in \{0,1\}^2} g(x
 
 ```python
 # Round 1: Prover sends s'_1(X1); Verifier checks sum == target_g and deg <= 3, samples r2_1 = 64
-sp1 = sum([g(x22=a2) for a2 in [0,1]])
+sp1 = sum(g(X2=a2) for a2 in [0, 1])
 r2 = (k(64), k(67))
-sp1_ok = (sp1(x11=0) + sp1(x11=1) == target_g and sp1.degree(x11) <= 3)
+assert k(sp1(X1=0) + sp1(X1=1)) == target_g and sp1.degree(X1) <= 3
 
 # Round 2: Prover sends s'_2(X2); Verifier checks sum == s'_1(64) and deg <= 3, samples r2_2 = 67
-sp2 = g(x11=r2[0])
-sp2_ok = (sp2(x22=0) + sp2(x22=1) == sp1(x11=r2[0]) and sp2.degree(x22) <= 3)
+sp2 = g(X1=r2[0])
+assert sp2(X2=0) + sp2(X2=1) == sp1(X1=r2[0]) and sp2.degree(X2) <= 3
 
-(sp1, sp2, sp1_ok, sp2_ok)
+print(f"s'_1(X1) = {sp1}")
+print(f"s'_2(X2) = {sp2}")
+print("Combined outer Round 1 & 2 checks passed.")
 ```
 
 ```text
-(-37*x11^3 - 11*x11^2 + 19*x11 - 21, -x22^3 - 22*x22^2 - 28*x22 - 36, True, True)
+s'_1(X1) = -37*X1^3 - 11*X1^2 + 19*X1 - 21
+s'_2(X2) = -X2^3 - 22*X2^2 - 28*X2 - 36
+Combined outer Round 1 & 2 checks passed.
 ```
 
-> **Try breaking it (catching a bad incoming witness):** If a cheating prover corrupts Iteration 2's output from $t = 36$ to $37$ in `z2_bad`, the $\gamma^4 Q^{(2)}$ term no longer sums to $0$, so Round 1's sum check `sp1_bad(0) + sp1_bad(1) == 30` fails immediately with `-31 != 30`.
+> **Try breaking it (catching a bad incoming witness):** If a cheating prover corrupts Iteration 2's output from $t = 36$ to $37$ in `z2_bad`, the $\gamma^4 Q^{(2)}$ term no longer sums to $0$, so Round 1's sum check `sp1_bad(0) + sp1_bad(1) == 30` fails immediately with `70 != 30` ($70 \equiv -31 \pmod{101}$).
 
 ```python
 # Cheating prover corrupts t=36 -> 37 in Iteration 2 (leaves honest state untouched)
 z2_bad = vector(k, [1, 1, 2, 3, 6, 18, 37, 1])
-z2_bad_mle = z_linear(z2_bad)
-G2_bad = Mi_z_prod(M1_mle, z2_bad_mle) * Mi_z_prod(M2_mle, z2_bad_mle) - Mi_z_prod(M3_mle, z2_bad_mle)
-g_bad = g_lcccs + gamma^4 * G2_bad * eqx(x1=beta2[0], x2=beta2[1])
-sp1_bad = sum([g_bad(x22=a2) for a2 in [0,1]])
+H2_bad = [eval_H(M, mle_vec(z2_bad)) for M in M_mles]
+G2_bad = H2_bad[0] * H2_bad[1] - H2_bad[2]
+g_bad = g_lcccs + gamma^4 * G2_bad * eq(beta2, (X1, X2))
+sp1_bad = sum(g_bad(X2=a2) for a2 in [0, 1])
 
-(sp1_bad(x11=0) + sp1_bad(x11=1), target_g, sp1_bad(x11=0) + sp1_bad(x11=1) == target_g)
+bad_sum = k(sp1_bad(X1=0) + sp1_bad(X1=1))
+print(f"Round 1 sum (cheating) = {bad_sum}  (expected {target_g})")
+print(f"Verifier accepts? {bad_sum == target_g}")
 ```
 
 ```text
-(-31, 30, False)
+Round 1 sum (cheating) = 70  (expected 30)
+Verifier accepts? False
 ```
 
 ### Closing the outer sum-check and folding with rho
@@ -343,20 +373,25 @@ s'_2(r^{(2)}_2) \stackrel{?}{=} (\gamma \sigma_1 + \gamma^2 \sigma_2 + \gamma^3 
 $$
 
 ```python
-# Prover computes and sends sigmas (from z1) and thetas (from z2) at r^(2) = (64, 67)
-sigma1, sigma2, sigma3 = H1(x11=r2[0], x22=r2[1]), H2(x11=r2[0], x22=r2[1]), H3(x11=r2[0], x22=r2[1])
-theta1, theta2, theta3 = H2_1(x11=r2[0], x22=r2[1]), H2_2(x11=r2[0], x22=r2[1]), H2_3(x11=r2[0], x22=r2[1])
+# Prover sends sigmas (from z1) and thetas (from z2) at r^(2) = (64, 67)
+sigmas = [k(H(X1=r2[0], X2=r2[1])) for H in H1]
+thetas = [k(H(X1=r2[0], X2=r2[1])) for H in H2]
 
 # Verifier checks s'_2(67) == g(64, 67) using the claimed sigmas and thetas
 rhs_iter2 = (
-    (gamma * sigma1 + gamma^2 * sigma2 + gamma^3 * sigma3) * eqx(x1=r1[0], x2=r1[1], x11=r2[0], x22=r2[1])
-    + gamma^4 * (theta1 * theta2 - theta3) * eqx(x1=beta2[0], x2=beta2[1], x11=r2[0], x22=r2[1])
+    sum(gamma^(j + 1) * sj for j, sj in enumerate(sigmas)) * eq(r1, r2)
+    + gamma^4 * (thetas[0] * thetas[1] - thetas[2]) * eq(beta2, r2)
 )
-((sigma1, sigma2, sigma3), (theta1, theta2, theta3), sp2(x22=r2[1]) == rhs_iter2)
+assert k(sp2(X2=r2[1])) == rhs_iter2
+print(f"sigmas = {sigmas}")
+print(f"thetas = {thetas}")
+print("Iteration 2 outer check verified.")
 ```
 
 ```text
-((-9, -23, 49), (-18, 45, 3), True)
+sigmas = [92, 78, 49]
+thetas = [83, 45, 3]
+Iteration 2 outer check verified.
 ```
 
 Now comes the magic of folding! Because $\sigma_i$ and $\theta_i$ share the **same matrix point $r^{(2)}$** and the **same matrices $\widetilde{M}_i$**, the verifier samples a single random folding challenge $\rho = 45$ and merges both instances linearly:
@@ -376,15 +411,20 @@ rho = k(45)
 C_acc = C1 + Integer(rho) * C2
 io_acc = io1 + rho * io2
 u_acc = io_acc[3]
-vp1, vp2, vp3 = sigma1 + rho * theta1, sigma2 + rho * theta2, sigma3 + rho * theta3
+v_acc = [s + rho * t for s, t in zip(sigmas, thetas)]
 
-# Prover folds private witness; by additive homomorphism, Commit(w_acc) == C_acc!
+# Prover folds private witness; by additive homomorphism, Commit(w_acc) == C_acc
 w_acc = w1 + rho * w2
-(C_acc, C_acc == msm(w_acc, G_pts), io_acc, u_acc, (vp1, vp2, vp3))
+assert C_acc == msm(w_acc, G_pts)
+print(f"C_acc  = {C_acc}  (matches Commit(w_acc))")
+print(f"io_acc = {io_acc}  (u_acc = {u_acc})")
+print(f"v_acc  = {v_acc}")
 ```
 
 ```text
-((35 : 33 : 1), True, (71, 8, 10, 46), 46, (-11, -18, -18))
+C_acc  = (35 : 33 : 1)  (matches Commit(w_acc))
+io_acc = (71, 8, 10, 46)  (u_acc = 46)
+v_acc  = [90, 83, 83]
 ```
 
 Look at what just happened: we folded Iteration 1 and Iteration 2 into one LCCCS accumulator $R_{\text{acc}}^{(2)} = (C_{\text{acc}}, u_{\text{acc}}, \mathrm{io}_{\text{acc}}, r^{(2)}, \{v'_1, v'_2, v'_3\})$ with **one curve scalar multiplication, zero inner sum-checks, and zero commitment openings**. If we had $1{,}000$ Fibonacci iterations, we would simply repeat this exact folding step $998$ more times!
@@ -406,21 +446,18 @@ $$
 ```python
 # Verifier samples alpha = 81 and computes target v'; Prover builds batched inner polynomial
 alpha = k(81)
-v_target = vp1 + alpha * vp2 + alpha^2 * vp3
+v_target = sum(alpha^j * vj for j, vj in enumerate(v_acc))
 
-M_batched = (
-    M1_mle(x11=r2[0], x22=r2[1])
-    + alpha * M2_mle(x11=r2[0], x22=r2[1])
-    + alpha^2 * M3_mle(x11=r2[0], x22=r2[1])
-)
+M_batched = sum(alpha^j * M(X1=r2[0], X2=r2[1]) for j, M in enumerate(M_mles))
 z_acc_mle = z1_mle + rho * z2_mle
 inner_poly = M_batched * z_acc_mle
 
-(v_target, sum([inner_poly(y11=b1, y22=b2, y33=b3) for b1 in [0,1] for b2 in [0,1] for b3 in [0,1]]) == v_target)
+assert k(sum(inner_poly(Y1=b1, Y2=b2, Y3=b3) for b1, b2, b3 in bits(3))) == v_target
+print(f"v_target = {v_target} (hypercube sum verified)")
 ```
 
 ```text
-(17, True)
+v_target = 17 (hypercube sum verified)
 ```
 
 Now run the 3 rounds over $Y_1, Y_2, Y_3$ with challenges $r'' = (77, 5, 30)$, checking both the round sum and $\deg(q_j) \le 2$ at every round:
@@ -429,22 +466,28 @@ Now run the 3 rounds over $Y_1, Y_2, Y_3$ with challenges $r'' = (77, 5, 30)$, c
 r_in = (k(77), k(5), k(30))
 
 # Round 1 (free variable Y1)
-q1 = sum([inner_poly(y22=b2, y33=b3) for b2 in [0,1] for b3 in [0,1]])
-ok1 = (q1(y11=0) + q1(y11=1) == v_target and q1.degree(y11) <= 2)
+q1 = sum(inner_poly(Y2=b2, Y3=b3) for b2, b3 in bits(2))
+assert k(q1(Y1=0) + q1(Y1=1)) == v_target and q1.degree(Y1) <= 2
 
 # Round 2 (Y1 = 77, free variable Y2)
-q2 = sum([inner_poly(y11=r_in[0], y33=b3) for b3 in [0,1]])
-ok2 = (q2(y22=0) + q2(y22=1) == q1(y11=r_in[0]) and q2.degree(y22) <= 2)
+q2 = sum(inner_poly(Y1=r_in[0], Y3=b3) for b3 in [0, 1])
+assert q2(Y2=0) + q2(Y2=1) == q1(Y1=r_in[0]) and q2.degree(Y2) <= 2
 
 # Round 3 (Y1 = 77, Y2 = 5, free variable Y3)
-q3 = inner_poly(y11=r_in[0], y22=r_in[1])
-ok3 = (q3(y33=0) + q3(y33=1) == q2(y22=r_in[1]) and q3.degree(y33) <= 2)
+q3 = inner_poly(Y1=r_in[0], Y2=r_in[1])
+assert q3(Y3=0) + q3(Y3=1) == q2(Y2=r_in[1]) and q3.degree(Y3) <= 2
 
-(q1, q2, q3, ok1 and ok2 and ok3)
+print(f"q1(Y1) = {q1}")
+print(f"q2(Y2) = {q2}")
+print(f"q3(Y3) = {q3}")
+print("All 3 inner sum-check rounds passed.")
 ```
 
 ```text
-(32*y11^2 - 28*y11 - 44, -6*y22^2 - 12*y22 + 45, -35*y33^2 + 19*y33 - 24, True)
+q1(Y1) = 32*Y1^2 - 28*Y1 - 44
+q2(Y2) = -6*Y2^2 - 12*Y2 + 45
+q3(Y3) = -35*Y3^2 + 19*Y3 - 24
+All 3 inner sum-check rounds passed.
 ```
 
 To close Round 3, the verifier must check
@@ -475,15 +518,15 @@ where $q \in \mathbb{F}_{101}^4$ is the public Lagrange-basis vector $q_{y_1 + 2
 
 ```python
 # Verifier computes public Lagrange basis q at (r''_1, r''_2) = (77, 5); Prover sends claimed e = <w_acc, q>
-eq1 = lambda a, b: (1 - a) * (1 - b) + a * b
-q_vec = vector(k, [eq1(b1, r_in[0]) * eq1(b2, r_in[1]) for b2 in [0,1] for b1 in [0,1]])
+q_vec = vector(k, [eq(b, r_in[:2]) for b in bits(2)])
 e = w_acc.dot_product(q_vec)
-
-(q_vec, e)
+print(f"q = {q_vec}")
+print(f"e = {e}")
 ```
 
 ```text
-((1, 96, 24, 82), 2)
+q = (1, 96, 24, 82)
+e = 2
 ```
 
 The prover must convince the verifier that the **same** secret vector $\omega_{\text{acc}} \in \mathbb{F}_{101}^4$ satisfies two inner products simultaneously:
@@ -517,30 +560,40 @@ $$
 Expanding $\langle u_1 \omega_L + u_1^{-1} \omega_R,\; u_1^{-1} G_L + u_1 G_R \rangle$ cancels $u_1 \cdot u_1^{-1} = 1$ on the diagonal ($\langle \omega_L, G_L \rangle + \langle \omega_R, G_R \rangle = C_{\text{acc}}$) and leaves exactly $u_1^2 L_{1,C} + u_1^{-2} R_{1,C}$ on the cross-terms (and identically for $e^{(1)}$).
 
 ```python
-# Prover sends IPA Round 1 cross-terms; Verifier samples u1 = 17 and folds (C_acc, e) -> (C_1, e_1)
-L1_C, L1_e = msm(w_acc[:2], G_pts[2:]), w_acc[:2].dot_product(q_vec[2:])
-R1_C, R1_e = msm(w_acc[2:], G_pts[:2]), w_acc[2:].dot_product(q_vec[:2])
+def ipa_fold(w, G, q, C, e, u):
+    half = len(w) // 2
+    wL, wR = w[:half], w[half:]
+    GL, GR = G[:half], G[half:]
+    qL, qR = q[:half], q[half:]
 
-u1 = k(17)
-u1_inv = u1^(-1)
+    # Prover sends cross-terms (L, R)
+    L_C, L_e = msm(wL, GR), wL.dot_product(qR)
+    R_C, R_e = msm(wR, GL), wR.dot_product(qL)
 
-w_1 = u1 * w_acc[:2] + u1_inv * w_acc[2:]
-G_1 = [Integer(u1_inv) * A + Integer(u1) * B for A, B in zip(G_pts[:2], G_pts[2:])]
-q_1 = u1_inv * q_vec[:2] + u1 * q_vec[2:]
+    # Prover and Verifier fold with challenge u
+    u_inv = u^(-1)
+    w_next = u * wL + u_inv * wR
+    G_next = [Integer(u_inv) * A + Integer(u) * B for A, B in zip(GL, GR)]
+    q_next = u_inv * qL + u * qR
+    C_next = Integer(u^2) * L_C + C + Integer(u_inv^2) * R_C
+    e_next = u^2 * L_e + e + u_inv^2 * R_e
+    return (L_C, L_e), (R_C, R_e), w_next, G_next, q_next, C_next, e_next
 
-C_1 = Integer(u1^2) * L1_C + C_acc + Integer(u1_inv^2) * R1_C
-e_1 = u1^2 * L1_e + e + u1_inv^2 * R1_e
-
-((L1_C, L1_e), (R1_C, R1_e), C_1, e_1, msm(w_1, G_1) == C_1 and w_1.dot_product(q_1) == e_1)
+# IPA Round 1 (length 4 -> 2) with u1 = 17
+L1_pair, R1_pair, w_1, G_1, q_1, C_1, e_1 = ipa_fold(w_acc, G_pts, q_vec, C_acc, e, k(17))
+assert msm(w_1, G_1) == C_1 and w_1.dot_product(q_1) == e_1
+print(f"L1 = {L1_pair},  R1 = {R1_pair}")
+print(f"C1 = {C_1},  e1 = {e_1}  (folded invariants verified)")
 ```
 
 ```text
-(((69 : 55 : 1), 4), ((79 : 45 : 1), 12), (65 : 32 : 1), 75, True)
+L1 = ((69 : 55 : 1), 4),  R1 = ((79 : 45 : 1), 12)
+C1 = (65 : 32 : 1),  e1 = 75  (folded invariants verified)
 ```
 
 #### IPA Round 2 (length 2 to 1) and final check
 
-Repeating the exact same halving with $u_2 = 42$ ($u_2^{-1} = 89 \bmod 101$) reduces the witness to a **single scalar** $w_{\text{final}} = 60$. The prover sends $w_{\text{final}}$, and the verifier checks both length-$1$ equations directly:
+Calling the exact same `ipa_fold` step with $u_2 = 42$ ($u_2^{-1} = 89 \bmod 101$) reduces the witness to a **single scalar** $w_{\text{final}} = 60$. The prover sends $w_{\text{final}}$, and the verifier checks both length-$1$ equations directly:
 
 $$
 w_{\text{final}} \cdot G_{\text{final}} \stackrel{?}{=} C_{\text{final}} \qquad \text{and} \qquad w_{\text{final}} \cdot q_{\text{final}} \stackrel{?}{=} e_{\text{final}}.
@@ -548,26 +601,18 @@ $$
 
 ```python
 # IPA Round 2 (length 2 -> 1) with u2 = 42
-L2_C, L2_e = Integer(w_1[0]) * G_1[1], w_1[0] * q_1[1]
-R2_C, R2_e = Integer(w_1[1]) * G_1[0], w_1[1] * q_1[0]
-
-u2 = k(42)
-u2_inv = u2^(-1)
-
-w_final = u2 * w_1[0] + u2_inv * w_1[1]
-G_final = Integer(u2_inv) * G_1[0] + Integer(u2) * G_1[1]
-q_final = u2_inv * q_1[0] + u2 * q_1[1]
-
-C_final = Integer(u2^2) * L2_C + C_1 + Integer(u2_inv^2) * R2_C
-e_final = u2^2 * L2_e + e_1 + u2_inv^2 * R2_e
+L2_pair, R2_pair, w_2, G_2, q_2, C_final, e_final = ipa_fold(w_1, G_1, q_1, C_1, e_1, k(42))
+w_final, G_final, q_final = w_2[0], G_2[0], q_2[0]
 
 # Verifier checks the single scalar w_final against both C_final and e_final
-ipa_ok = (Integer(w_final) * G_final == C_final and w_final * q_final == e_final)
-(w_final, G_final, q_final, C_final, e_final, ipa_ok)
+assert Integer(w_final) * G_final == C_final and w_final * q_final == e_final
+print(f"w_final = {w_final},  G_final = {G_final},  q_final = {q_final}")
+print(f"C_final = {C_final},  e_final = {e_final}  (IPA opening verified)")
 ```
 
 ```text
-(60, (62 : 71 : 1), 2, (58 : 25 : 1), 19, True)
+w_final = 60,  G_final = (62 : 71 : 1),  q_final = 2
+C_final = (58 : 25 : 1),  e_final = 19  (IPA opening verified)
 ```
 
 ### Step 3: Closing the final sum-check
@@ -578,13 +623,17 @@ Now that the verifier trusts $e = \widetilde{\omega}_{\text{acc}}(77, 5) = 2$ wi
 # Verifier reconstructs z_acc(77, 5, 30) from verified e and public io_acc, then checks q3(30)
 io_eval = io_acc.dot_product(q_vec)
 z_eval = (1 - r_in[2]) * e + r_in[2] * io_eval
-M_eval = M_batched(y11=r_in[0], y22=r_in[1], y33=r_in[2])
+M_eval = k(M_batched(Y1=r_in[0], Y2=r_in[1], Y3=r_in[2]))
+q3_eval = k(q3(Y3=r_in[2]))
 
-(z_eval, M_eval * z_eval, q3(y33=r_in[2]), M_eval * z_eval == q3(y33=r_in[2]))
+assert M_eval * z_eval == q3_eval
+print(f"z_acc(77, 5, 30) = {z_eval}")
+print(f"M_eval * z_eval  = {M_eval * z_eval} == q3(30) = {q3_eval}  (Decider verified!)")
 ```
 
 ```text
-(32, -48, -48, True)
+z_acc(77, 5, 30) = 32
+M_eval * z_eval  = 53 == q3(30) = 53  (Decider verified!)
 ```
 
 > **Practical notes on commitments in HyperNova:**

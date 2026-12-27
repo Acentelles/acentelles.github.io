@@ -170,66 +170,62 @@ Let us set up our toy field $\mathbb{F}_{101}$ (real deployments use $|\mathbb{F
 k = GF(101)
 
 M1 = Matrix(k, [
-    [1,1,0,0,0,0,0,0],
-    [0,0,0,0,1,0,0,0],
-    [0,0,1,0,0,0,0,0],
-    [0,0,0,0,0,0,0,0]
+    [1, 1, 0, 0, 0, 0, 0, 0],
+    [0, 0, 0, 0, 1, 0, 0, 0],
+    [0, 0, 1, 0, 0, 0, 0, 0],
+    [0, 0, 0, 0, 0, 0, 0, 0],
 ])
-
 M2 = Matrix(k, [
-    [0,0,0,0,0,0,0,1],
-    [0,0,0,1,0,0,0,0],
-    [0,0,0,0,0,1,0,0],
-    [0,0,0,0,0,0,0,0]
+    [0, 0, 0, 0, 0, 0, 0, 1],
+    [0, 0, 0, 1, 0, 0, 0, 0],
+    [0, 0, 0, 0, 0, 1, 0, 0],
+    [0, 0, 0, 0, 0, 0, 0, 0],
 ])
-
 M3 = Matrix(k, [
-    [0,0,1,0,0,0,0,0],
-    [0,0,0,0,0,1,0,0],
-    [0,0,0,0,0,0,1,0],
-    [0,0,0,0,0,0,0,0]
+    [0, 0, 1, 0, 0, 0, 0, 0],
+    [0, 0, 0, 0, 0, 1, 0, 0],
+    [0, 0, 0, 0, 0, 0, 1, 0],
+    [0, 0, 0, 0, 0, 0, 0, 0],
 ])
 
 # First iteration: z = (w, x, 1)
 w = []
-x = [0,1,1,2,3,6,6]
+x = [0, 1, 1, 2, 3, 6, 6]
 z1 = vector(k, w + x + [1])
 
 # Direct CCS relation check
-1 * (M1*z1.column()).elementwise_product(M2*z1.column()) - (M3*z1.column()) == vector(k, [0,0,0,0]).column()
+assert 1 * (M1 * z1.column()).elementwise_product(M2 * z1.column()) - (M3 * z1.column()) == vector(k, [0, 0, 0, 0]).column()
+print(f"CCS relation satisfied for m = {M1.nrows()}, n = {M1.ncols()}.")
 ```
 
 ```text
-True
-```
-
-```python
-m, n = M1.nrows(), M1.ncols()
-(m, n)
-```
-
-```text
-(4, 8)
+CCS relation satisfied for m = 4, n = 8.
 ```
 
 ### Transforming the CCS relation into a sum-check
 
-Now that our dimensions are $m = 4 = 2^2$ ($s = \log m = 2$ row bits) and $n = 8 = 2^3$ ($s' = \log n = 3$ column bits), we construct a 10-variable polynomial ring over $\mathbb{F}_{101}$:
-- lowercase variables `(x1, x2, y1, y2, y3)` index the Boolean hypercube $\{0,1\}^2 \times \{0,1\}^3$, and
-- doubled variables `(x11, x22, y11, y22, y33)` represent the free field variables $(X_1, X_2, Y_1, Y_2, Y_3)$ in $\widetilde{eq}(x, X)$ and $\widetilde{eq}(y, Y)$.
+Now that our dimensions are $m = 4 = 2^2$ ($s = \log m = 2$ row bits) and $n = 8 = 2^3$ ($s' = \log n = 3$ column bits), we construct a 5-variable polynomial ring over $\mathbb{F}_{101}$ with generators `(X1, X2, Y1, Y2, Y3)` matching $(X_1, X_2)$ for rows and $(Y_1, Y_2, Y_3)$ for columns, together with `bits(d)` (little-endian Boolean tuples indexed by $0, \dots, 2^d - 1$) and `eq(a, b)` for $\widetilde{eq}(a, b)$.
 
 ```python
-R = PolynomialRing(k, 10, "x1, x2, y1, y2, y3, x11, x22, y11, y22, y33")
-x1, x2, y1, y2, y3, x11, x22, y11, y22, y33 = R.gens()
+R = PolynomialRing(k, 5, "X1, X2, Y1, Y2, Y3")
+X1, X2, Y1, Y2, Y3 = R.gens()
 
-eqx = ((1 - x1)*(1 - x11) + x1*x11) * ((1 - x2)*(1 - x22) + x2*x22)
-eqy = ((1 - y1)*(1 - y11) + y1*y11) * ((1 - y2)*(1 - y22) + y2*y22) * ((1 - y3)*(1 - y33) + y3*y33)
+def bits(d):
+    return [tuple((i >> j) & 1 for j in range(d)) for i in range(2^d)]
 
-eqx(x1=1, x2=1, x11=1, x22=0)
+def eq(a, b):
+    res = k(1)
+    for ai, bi in zip(a, b):
+        res *= (1 - ai) * (1 - bi) + ai * bi
+    return res
+
+print(f"eq((1, 1), (1, 0)) = {eq((1, 1), (1, 0))}")
+print(f"eq((1, 0), (1, 0)) = {eq((1, 0), (1, 0))}")
 ```
 
 ```text
-0
+eq((1, 1), (1, 0)) = 0
+eq((1, 0), (1, 0)) = 1
 ```
 
 Viewing each matrix as a function $M_i : \{0,1\}^s \times \{0,1\}^{s'} \to \mathbb{F}$ and $z$ as $z : \{0,1\}^{s'} \to \mathbb{F}$, their multilinear extensions are
@@ -241,41 +237,32 @@ $$
 Then the multilinear polynomial
 
 $$
-f_i((X_1, X_2)) := \sum_{y_1, y_2, y_3 \in \{0, 1 \}} \widetilde{M_i}((X_1, X_2), (y_1, y_2, y_3)) \cdot \widetilde{z}(y_1, y_2, y_3)
+H_i((X_1, X_2)) := \sum_{y_1, y_2, y_3 \in \{0, 1 \}} \widetilde{M_i}((X_1, X_2), (y_1, y_2, y_3)) \cdot \widetilde{z}(y_1, y_2, y_3)
 $$
 
 is the multilinear extension of the matrix-vector product $M_i \cdot z \in \mathbb{F}^4$.
 
 ```python
-# Binary-to-decimal index maps (little-endian: row = x1 + 2*x2, col = y1 + 2*y2 + 4*y3)
-row = x1 + 2*x2
-col = y1 + 2*y2 + 4*y3
+def mle_matrix(M):
+    return sum(
+        M[r][c] * eq(x, (X1, X2)) * eq(y, (Y1, Y2, Y3))
+        for r, x in enumerate(bits(2))
+        for c, y in enumerate(bits(3))
+        if M[r][c] != 0
+    )
 
-def Mi_linear(Mi):
-    return sum([
-        Mi[Integer(row(x1=a1, x2=a2))][Integer(col(y1=b1, y2=b2, y3=b3))]
-        * eqx(x1=a1, x2=a2, x11=x11, x22=x22)
-        * eqy(y1=b1, y2=b2, y3=b3, y11=y11, y22=y22, y33=y33)
-        for a1 in [0,1] for a2 in [0,1]
-        for b1 in [0,1] for b2 in [0,1] for b3 in [0,1]
-    ])
+def mle_vec(z):
+    return sum(z[c] * eq(y, (Y1, Y2, Y3)) for c, y in enumerate(bits(3)))
 
-def z_linear(zi):
-    return sum([
-        zi[Integer(col(y1=b1, y2=b2, y3=b3))]
-        * eqy(y1=b1, y2=b2, y3=b3, y11=y11, y22=y22, y33=y33)
-        for b1 in [0,1] for b2 in [0,1] for b3 in [0,1]
-    ])
+def eval_H(M_mle, z_mle):
+    return sum(
+        M_mle(Y1=b1, Y2=b2, Y3=b3) * z_mle(Y1=b1, Y2=b2, Y3=b3)
+        for b1, b2, b3 in bits(3)
+    )
 
 # Precompute the multilinear extensions once so later cells stay fast and readable
-M1_mle, M2_mle, M3_mle = Mi_linear(M1), Mi_linear(M2), Mi_linear(M3)
-z1_mle = z_linear(z1)
-
-def Mi_z_prod(Mi_mle, z_mle):
-    return sum([
-        Mi_mle(y11=b1, y22=b2, y33=b3) * z_mle(y11=b1, y22=b2, y33=b3)
-        for b1 in [0,1] for b2 in [0,1] for b3 in [0,1]
-    ])
+M_mles = [mle_matrix(M) for M in (M1, M2, M3)]
+z1_mle = mle_vec(z1)
 ```
 
 The CCS relation $1 \cdot (M_1 \cdot z \circ M_2 \cdot z) + (-1) \cdot (M_3 \cdot z) = \vec{0}$ now becomes the zero-check $G((x_1, x_2)) = 0$ for all $(x_1, x_2) \in \{0,1\}^2$, where
@@ -289,15 +276,16 @@ $$
 
 ```python
 # Prover constructs the constraint polynomial G(X1, X2)
-G = Mi_z_prod(M1_mle, z1_mle) * Mi_z_prod(M2_mle, z1_mle) - Mi_z_prod(M3_mle, z1_mle)
-G
+H = [eval_H(M, z1_mle) for M in M_mles]
+G = H[0] * H[1] - H[2]
+print(f"G(X1, X2) = {G}")
 ```
 
 ```text
-21*x11^2*x22^2 - 17*x11^2*x22 - 15*x11*x22^2 + 2*x11^2 + 11*x11*x22 - 2*x11
+G(X1, X2) = 21*X1^2*X2^2 - 17*X1^2*X2 - 15*X1*X2^2 + 2*X1^2 + 11*X1*X2 - 2*X1
 ```
 
-Notice that $G$ is **not** multilinear: multiplying two multilinear polynomials gives **individual degree $2$** in each of $X_1, X_2$ (and total degree $4$). Even though $G$ vanishes at all four Boolean points $(0,0), (0,1), (1,0), (1,1)$, $G$ is **not** the zero polynomial on $\mathbb{F}^2$.
+Notice that $G$ is **not** multilinear: multiplying two multilinear polynomials gives **individual degree $2$** in each of $X_1, X_2$ (and total degree $4$). Even though $G$ vanishes at all four Boolean points $(0,0), (1,0), (0,1), (1,1)$, $G$ is **not** the zero polynomial on $\mathbb{F}^2$.
 
 By contrast, the multilinear extension of $G$'s Boolean evaluations,
 
@@ -309,15 +297,13 @@ $$
 
 ```python
 # Sanity check: the MLE h of G|_{0,1}^2 is identically zero
-h = sum([
-    G(x11=a1, x22=a2) * eqx(x1=a1, x2=a2, x11=x11, x22=x22)
-    for a1 in [0,1] for a2 in [0,1]
-])
-h
+h = sum(G(X1=a1, X2=a2) * eq((a1, a2), (X1, X2)) for a1, a2 in bits(2))
+assert h == 0
+print(f"h(X1, X2) = {h}")
 ```
 
 ```text
-0
+h(X1, X2) = 0
 ```
 
 > Note that applying this $\widetilde{eq}$-extension is harmless even when a polynomial $G$ is already multilinear: by Lemma 6 of HyperNova, any multilinear $G \in \mathbb{F}[X_1, \dots, X_s]$ satisfies $G(X) = \sum_{x \in \{0,1\}^s} G(x) \cdot \widetilde{eq}(x, X)$.
@@ -330,118 +316,97 @@ $$
 
 ```python
 # Verifier samples beta = (beta1, beta2) (pinned here so the walkthrough is reproducible)
-beta1, beta2 = k(57), k(23)
+beta = (k(57), k(23))
 
-# The four Lagrange weights eq((x1, x2), (57, 23)) for (0,0), (0,1), (1,0), (1,1)
-[eqx(x1=a1, x2=a2, x11=beta1, x22=beta2) for a1 in [0,1] for a2 in [0,1]]
+# The four Lagrange weights eq(x, (57, 23)) for (0,0), (1,0), (0,1), (1,1)
+weights = [eq(x, beta) for x in bits(2)]
+print("Lagrange weights:", weights)
 ```
 
 ```text
-[20, 25, -42, -2]
+Lagrange weights: [20, 59, 25, 99]
 ```
 
-Look at those four weights `[20, 25, -42, -2]`: checking $h((57, 23)) = 0$ is literally checking the random linear combination
+Look at those four weights `[20, 59, 25, 99]` (in Row 0, 1, 2, 3 order): checking $h((57, 23)) = 0$ is literally checking the random linear combination
 
 $$
-20 \cdot G((0,0)) + 25 \cdot G((0,1)) - 42 \cdot G((1,0)) - 2 \cdot G((1,1)) = 0.
+20 \cdot G((0,0)) + 59 \cdot G((1,0)) + 25 \cdot G((0,1)) + 99 \cdot G((1,1)) = 0 \pmod{101}.
 $$
 
 Now define the outer sum-check polynomial $Q(X_1, X_2) := G((X_1, X_2)) \cdot \widetilde{eq}((\beta_1, \beta_2), (X_1, X_2))$. Notice the subtle point that often trips people up: **$h \equiv 0$ as a polynomial, yet $Q \not\equiv 0$!** Only the *sum* of $Q$ over $\{0,1\}^2$ equals $h(\beta) = 0$; off the Boolean hypercube, $Q(X_1, X_2)$ has 12 nonzero terms and **individual degree at most $3$** in each variable ($2$ from $G$ plus $1$ from $\widetilde{eq}$). That is why running sum-check on $Q$ ends at a non-trivial evaluation $Q(r) = G(r)\,\widetilde{eq}(\beta, r) \neq 0$.
 
 ```python
 # Prover forms Q(X1, X2) = G(X1, X2) * eq(beta, (X1, X2))
-Q = G * eqx(x1=beta1, x2=beta2)
-Q
+Q = G * eq(beta, (X1, X2))
+assert sum(Q(X1=a1, X2=a2) for a1, a2 in bits(2)) == 0
+print(f"Q(X1, X2) = {Q}")
 ```
 
 ```text
-28*x11^3*x22^3 + 22*x11^3*x22^2 - 16*x11^2*x22^3 + 13*x11^3*x22 + 34*x11^2*x22^2 + 26*x11*x22^3 - 23*x11^3 + 29*x11^2*x22 - 43*x11*x22^2 - 38*x11^2 + 8*x11*x22 - 40*x11
+Q(X1, X2) = 28*X1^3*X2^3 + 22*X1^3*X2^2 - 16*X1^2*X2^3 + 13*X1^3*X2 + 34*X1^2*X2^2 + 26*X1*X2^3 - 23*X1^3 + 29*X1^2*X2 - 43*X1*X2^2 - 38*X1^2 + 8*X1*X2 - 40*X1
 ```
 
 ### Outer sum-check
 
 The prover and verifier now run sum-check on $\sum_{x_1, x_2 \in \{0,1\}} Q(x_1, x_2) = 0$ with challenges $r = (r_1, r_2)$ and individual degree bound $3$.
 
-```python
-# Sanity check: Q sums to 0 over {0,1}^2
-sum([Q(x11=a1, x22=a2) for a1 in [0,1] for a2 in [0,1]]) == 0
-```
-
-```text
-True
-```
-
 #### Round 1
 
-The prover $P$ sends a univariate polynomial $s_1(X_1)$ claimed to equal $Q_1(X_1) := \sum_{x_2 \in \{0,1\}} Q(X_1, x_2)$, keeping $X_1$ free and summing $x_2$ over $\{0,1\}$.
+The prover $P$ sends a univariate polynomial $s_1(X_1)$ claimed to equal $Q_1(X_1) := \sum_{x_2 \in \{0,1\}} Q(X_1, x_2)$, keeping $X_1$ free and summing $x_2$ over $\{0,1\}$. The verifier checks two conditions: the **sum check** $s_1(0) + s_1(1) = 0$ and the **degree bound** $\deg(s_1) \le 3$. Without the degree check, a cheating prover could send a high-degree polynomial matching on $\{0, 1\}$ and defeat Schwartz-Zippel soundness.
 
 ```python
-# Prover computes and sends s1(X1)
-Q1 = sum([Q(x22=a2) for a2 in [0,1]])
-s1 = Q1
-s1
-```
-
-```text
-17*x11^3 - 29*x11^2 + 12*x11
-```
-
-The verifier checks two conditions: the **sum check** $s_1(0) + s_1(1) = 0$ and the **degree bound** $\deg(s_1) \le 3$. Without the degree check, a cheating prover could send a high-degree polynomial matching on $\{0, 1\}$ and defeat Schwartz-Zippel soundness.
-
-```python
-# Verifier checks sum and degree bound, then samples r1
+# Round 1: Prover sends s1(X1); Verifier checks sum == 0 and deg <= 3, then samples r1 = 84
+s1 = sum(Q(X2=a2) for a2 in [0, 1])
 r1 = k(84)
-(s1(x11=0) + s1(x11=1) == 0 and s1.degree(x11) <= 3, r1)
+assert s1(X1=0) + s1(X1=1) == 0 and s1.degree(X1) <= 3
+print(f"s1(X1) = {s1}")
+print(f"Round 1 check passed; Verifier samples r1 = {r1}.")
 ```
 
 ```text
-(True, 84)
+s1(X1) = 17*X1^3 - 29*X1^2 + 12*X1
+Round 1 check passed; Verifier samples r1 = 84.
 ```
 
-> **Try breaking it (catching a cheating prover):** What happens if the prover lies about the output $t = x \cdot y$ and claims $t = 7$ instead of $6$? Row 2 ($(x_1, x_2) = (0, 1)$) evaluates to $6 - 7 = -1$, so the random linear combination weighted by `[20, 25, -42, -2]` evaluates to $25 \cdot (-1) = -25 \neq 0$, and Round 1 immediately rejects an honest sum polynomial $s_1^{\text{bad}}$. (Try editing `z_bad` in interactive mode!)
+> **Try breaking it (catching a cheating prover):** What happens if the prover lies about the output $t = x \cdot y$ and claims $t = 7$ instead of $6$? Row 2 ($(x_1, x_2) = (0, 1)$) evaluates to $6 - 7 = -1 \equiv 100 \pmod{101}$, so the random linear combination weighted by `[20, 59, 25, 99]` evaluates to $25 \cdot (-1) = -25 \equiv 76 \pmod{101} \neq 0$, and Round 1 immediately rejects an honest sum polynomial $s_1^{\text{bad}}$. (Try editing `z_bad` in interactive mode!)
 
 ```python
 # Cheating prover corrupts t from 6 to 7 (does not touch honest z1, G, Q, s1)
 z_bad = vector(k, [0, 1, 1, 2, 3, 6, 7, 1])
-z_bad_mle = z_linear(z_bad)
-G_bad = Mi_z_prod(M1_mle, z_bad_mle) * Mi_z_prod(M2_mle, z_bad_mle) - Mi_z_prod(M3_mle, z_bad_mle)
-Q_bad = G_bad * eqx(x1=beta1, x2=beta2)
-s1_bad = sum([Q_bad(x22=a2) for a2 in [0,1]])
+H_bad = [eval_H(M, mle_vec(z_bad)) for M in M_mles]
+G_bad = H_bad[0] * H_bad[1] - H_bad[2]
+Q_bad = G_bad * eq(beta, (X1, X2))
+s1_bad = sum(Q_bad(X2=a2) for a2 in [0, 1])
 
-(G_bad(x11=0, x22=1), s1_bad(x11=0) + s1_bad(x11=1), s1_bad(x11=0) + s1_bad(x11=1) == 0)
+row2_err = k(G_bad(X1=0, X2=1))
+bad_sum = k(s1_bad(X1=0) + s1_bad(X1=1))
+print(f"G_bad(0, 1) = {row2_err} (= -1 mod 101)")
+print(f"Round 1 sum = {bad_sum} (= -25 mod 101); Verifier accepts? {bad_sum == 0}")
 ```
 
 ```text
-(-1, -25, False)
+G_bad(0, 1) = 100 (= -1 mod 101)
+Round 1 sum = 76 (= -25 mod 101); Verifier accepts? False
 ```
 
 Returning to the honest prover: the verifier computes $s_1(r_1)$ directly, but does not know $Q_1$, so checking $s_1(r_1) = Q_1(r_1)$ continues recursively in Round 2.
 
 #### Round 2
 
-The new claim is $s_1(r_1) = \sum_{x_2 \in \{0,1\}} Q(r_1, x_2)$, so $P$ sends a univariate polynomial $s_2(X_2)$ claimed to equal $Q_2(X_2) := Q(r_1, X_2)$.
+The new claim is $s_1(r_1) = \sum_{x_2 \in \{0,1\}} Q(r_1, x_2)$, so $P$ sends a univariate polynomial $s_2(X_2)$ claimed to equal $Q_2(X_2) := Q(r_1, X_2)$. The verifier checks both $s_2(0) + s_2(1) = s_1(r_1)$ and $\deg(s_2) \le 3$, then samples the second challenge $r_2 \in \mathbb{F}$.
 
 ```python
-# Prover computes and sends s2(X2)
-Q2 = Q(x11=r1)
-s2 = Q2
-s2
-```
-
-```text
--18*x22^3 + 37*x22^2 + 27*x22 - 20
-```
-
-The verifier checks both $s_2(0) + s_2(1) = s_1(r_1)$ and $\deg(s_2) \le 3$, then samples the second challenge $r_2 \in \mathbb{F}$.
-
-```python
-# Verifier checks sum and degree bound, then samples r2
+# Round 2: Prover sends s2(X2); Verifier checks sum == s1(84) and deg <= 3, then samples r2 = 31
+s2 = Q(X1=r1)
 r2 = k(31)
-(s2(x22=0) + s2(x22=1) == s1(x11=r1) and s2.degree(x22) <= 3, r2)
+assert s2(X2=0) + s2(X2=1) == s1(X1=r1) and s2.degree(X2) <= 3
+print(f"s2(X2) = {s2}")
+print(f"Round 2 check passed; Verifier samples r2 = {r2}.")
 ```
 
 ```text
-(True, 31)
+s2(X2) = -18*X2^3 + 37*X2^2 + 27*X2 - 20
+Round 2 check passed; Verifier samples r2 = 31.
 ```
 
 No further outer rounds are needed: to finish, the verifier only needs to check $s_2(r_2) = Q((r_1, r_2))$, where
@@ -465,21 +430,14 @@ T_i = \sum_{y \in \{0, 1 \}^3} \widetilde{M_i}((r_1, r_2), y) \cdot \widetilde{z
 $$
 
 ```python
-# Prover computes and sends (T1, T2, T3)
-def Ti_generator(Mi_mle, z_mle):
-    return sum([
-        Mi_mle(x11=r1, x22=r2, y11=b1, y22=b2, y33=b3) * z_mle(y11=b1, y22=b2, y33=b3)
-        for b1 in [0,1] for b2 in [0,1] for b3 in [0,1]
-    ])
-
-T1 = Ti_generator(M1_mle, z1_mle)
-T2 = Ti_generator(M2_mle, z1_mle)
-T3 = Ti_generator(M3_mle, z1_mle)
-(T1, T2, T3)
+# Prover computes and sends claimed inner sums (T1, T2, T3) at r = (84, 31)
+r = (r1, r2)
+T_claims = [k(Hj(X1=r[0], X2=r[1])) for Hj in H]
+print(f"(T1, T2, T3) = {tuple(T_claims)}")
 ```
 
 ```text
-(33, -10, 10)
+(T1, T2, T3) = (33, 91, 10)
 ```
 
 Instead of running three separate sum-checks, the verifier samples a random batching challenge $\alpha \in \mathbb{F}$ and combines them into one sum-check over $\{0,1\}^3$ with challenges $r' = (r'_1, r'_2, r'_3)$:
@@ -491,18 +449,18 @@ $$
 Because each $\widetilde{M_i}(r, Y)$ and $\widetilde{z}(Y)$ is multilinear in $Y$, their product has **individual degree at most $2$** in each of $Y_1, Y_2, Y_3$.
 
 ```python
-# Verifier samples alpha and computes target T; Prover forms the batched inner polynomial
+# Verifier samples alpha = 78 and computes target T; Prover builds the batched inner polynomial
 alpha = k(78)
-T = T1 + alpha * T2 + alpha^2 * T3
+T = sum(alpha^j * Tj for j, Tj in enumerate(T_claims))
 
-M_batched = M1_mle(x11=r1, x22=r2) + alpha * M2_mle(x11=r1, x22=r2) + alpha^2 * M3_mle(x11=r1, x22=r2)
+M_batched = sum(alpha^j * M(X1=r[0], X2=r[1]) for j, M in enumerate(M_mles))
 inner_poly = M_batched * z1_mle
 
-(alpha, T)
+print(f"alpha = {alpha},  target T = {T}")
 ```
 
 ```text
-(78, -2)
+alpha = 78,  target T = 99
 ```
 
 #### Round 1
@@ -514,24 +472,17 @@ f_1(Y_1) := \sum_{y_2, y_3 \in \{0,1\}} \Bigl(\widetilde{M_1}(r, (Y_1, y_2, y_3)
 $$
 
 ```python
-# Prover computes and sends q1(Y1)
-f1 = sum([inner_poly(y22=b2, y33=b3) for b2 in [0,1] for b3 in [0,1]])
-q1 = f1
-q1
-```
-
-```text
--2*y11^2 + 16*y11 - 8
-```
-
-```python
-# Verifier checks q1(0) + q1(1) == T and deg(q1) <= 2, then samples r'1
+# Inner Round 1: Prover sends q1(Y1); Verifier checks sum == T and deg <= 2, samples r'1 = 23
+q1 = sum(inner_poly(Y2=b2, Y3=b3) for b2, b3 in bits(2))
 r11 = k(23)
-(q1(y11=0) + q1(y11=1) == T and q1.degree(y11) <= 2, r11)
+assert k(q1(Y1=0) + q1(Y1=1)) == T and q1.degree(Y1) <= 2
+print(f"q1(Y1) = {q1}")
+print(f"Inner Round 1 passed; Verifier samples r'1 = {r11}.")
 ```
 
 ```text
-(True, 23)
+q1(Y1) = -2*Y1^2 + 16*Y1 - 8
+Inner Round 1 passed; Verifier samples r'1 = 23.
 ```
 
 #### Round 2
@@ -543,24 +494,17 @@ f_2(Y_2) := \sum_{y_3 \in \{0,1\}} \Bigl(\widetilde{M_1}(r, (r'_1, Y_2, y_3)) + 
 $$
 
 ```python
-# Prover computes and sends q2(Y2)
-f2 = sum([inner_poly(y11=r11, y33=b3) for b3 in [0,1]])
-q2 = f2
-q2
-```
-
-```text
-27*y22^2 + 9*y22 + 37
-```
-
-```python
-# Verifier checks q2(0) + q2(1) == q1(r'1) and deg(q2) <= 2, then samples r'2
+# Inner Round 2: Prover sends q2(Y2); Verifier checks sum == q1(23) and deg <= 2, samples r'2 = 96
+q2 = sum(inner_poly(Y1=r11, Y3=b3) for b3 in [0, 1])
 r22 = k(96)
-(q2(y22=0) + q2(y22=1) == q1(y11=r11) and q2.degree(y22) <= 2, r22)
+assert q2(Y2=0) + q2(Y2=1) == q1(Y1=r11) and q2.degree(Y2) <= 2
+print(f"q2(Y2) = {q2}")
+print(f"Inner Round 2 passed; Verifier samples r'2 = {r22}.")
 ```
 
 ```text
-(True, 96)
+q2(Y2) = 27*Y2^2 + 9*Y2 + 37
+Inner Round 2 passed; Verifier samples r'2 = 96.
 ```
 
 #### Round 3
@@ -572,24 +516,17 @@ f_3(Y_3) := \Bigl(\widetilde{M_1}(r, (r'_1, r'_2, Y_3)) + \alpha \cdot \widetild
 $$
 
 ```python
-# Prover computes and sends q3(Y3)
-f3 = inner_poly(y11=r11, y22=r22)
-q3 = f3
-q3
-```
-
-```text
--45*y33^2 - 33*y33 + 19
-```
-
-```python
-# Verifier checks q3(0) + q3(1) == q2(r'2) and deg(q3) <= 2, then samples r'3
+# Inner Round 3: Prover sends q3(Y3); Verifier checks sum == q2(96) and deg <= 2, samples r'3 = 84
+q3 = inner_poly(Y1=r11, Y2=r22)
 r33 = k(84)
-(q3(y33=0) + q3(y33=1) == q2(y22=r22) and q3.degree(y33) <= 2, r33)
+assert q3(Y3=0) + q3(Y3=1) == q2(Y2=r22) and q3.degree(Y3) <= 2
+print(f"q3(Y3) = {q3}")
+print(f"Inner Round 3 passed; Verifier samples r'3 = {r33}.")
 ```
 
 ```text
-(True, 84)
+q3(Y3) = -45*Y3^2 - 33*Y3 + 19
+Inner Round 3 passed; Verifier samples r'3 = 84.
 ```
 
 Now the verifier evaluates $f_3(r'_3)$ at $r' = (r'_1, r'_2, r'_3)$ and checks $q_3(r'_3) = f_3(r'_3)$:
@@ -600,17 +537,16 @@ $$
 
 ```python
 # Verifier evaluates f3(r'3) and checks against q3(r'3)
-c1 = (
-    M1_mle(x11=r1, x22=r2, y11=r11, y22=r22, y33=r33)
-    + alpha * M2_mle(x11=r1, x22=r2, y11=r11, y22=r22, y33=r33)
-    + alpha^2 * M3_mle(x11=r1, x22=r2, y11=r11, y22=r22, y33=r33)
-) * z1_mle(y11=r11, y22=r22, y33=r33)
+M_eval = k(M_batched(Y1=r11, Y2=r22, Y3=r33))
+z_eval = k(z1_mle(Y1=r11, Y2=r22, Y3=r33))
+q3_eval = k(q3(Y3=r33))
 
-(c1, c1 == q3(y33=r33))
+assert M_eval * z_eval == q3_eval
+print(f"f3(84) = {M_eval * z_eval} == q3(84) = {q3_eval}  (inner sum-check verified!)")
 ```
 
 ```text
-(-2, True)
+f3(84) = 99 == q3(84) = 99  (inner sum-check verified!)
 ```
 
 Passing this check convinces the verifier (with high probability) that each individual $T_i$ equals $\sum_{y \in \{0, 1\}^3} \widetilde{M_i}(r, y) \cdot \widetilde{z}(y)$.
@@ -625,11 +561,13 @@ $$
 
 ```python
 # Verifier closes the outer sum-check using the verified (T1, T2, T3)
-s2(x22=r2) == (T1 * T2 - T3) * eqx(x11=r1, x22=r2, x1=beta1, x2=beta2)
+outer_rhs = (T_claims[0] * T_claims[1] - T_claims[2]) * eq(beta, r)
+assert k(s2(X2=r2)) == outer_rhs
+print(f"s2(31) = {k(s2(X2=r2))} == eq(beta, r) * (T1*T2 - T3) = {outer_rhs}  (SuperSpartan verified!)")
 ```
 
 ```text
-True
+s2(31) = 86 == eq(beta, r) * (T1*T2 - T3) = 86  (SuperSpartan verified!)
 ```
 
 Because $s_2(r_2)$ matches the true evaluation $Q((r_1, r_2))$, the entire chain of implications holds with high probability:
