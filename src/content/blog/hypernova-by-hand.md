@@ -23,27 +23,26 @@ This article was originally written as a SageMath Jupyter notebook, available [h
 
 ## From SuperSpartan to HyperNova
 
-In [part 1: SuperSpartan by Hand](/blog/superspartan-by-hand), we proved a single CCS instance with two sum-checks:
+In [part 1: SuperSpartan by Hand](/blog/superspartan-by-hand), we proved a single iteration of a Fibonacci step function using two linked sum-checks: an **outer sum-check** ($\log m$ rounds) that collapses $m$ row constraints into three linear claims $(r,\; \{T_1, T_2, T_3\})$ where $T_j = \sum_{y \in \{0,1\}^{\log n}} \widetilde{M}_j(r, y) \cdot \widetilde{z}(y)$, followed by a **batched inner sum-check** ($\log n$ rounds) and a polynomial commitment opening.
 
-1. **Outer sum-check** ($\log m$ rounds): collapses $m$ row constraints into three linear inner claims $(r,\; \{T_1, T_2, T_3\})$ where $T_j = \sum_{y \in \{0,1\}^{\log n}} \widetilde{M}_j(r, y) \cdot \widetilde{z}(y)$.
-2. **Batched inner sum-check** ($\log n$ rounds) + **commitment opening**: proves $T_1, T_2, T_3$ and opens the witness commitment at the final point.
+Now suppose you want to prove $N$ consecutive steps of that machine (Incrementally Verifiable Computation, IVC) without running $N$ inner sum-checks and $N$ expensive commitment openings. A natural idea is **folding**: combine two instances into a single instance whose validity implies both original instances were valid, and pay for full verification only once at the end.
 
-Suppose we now want to prove $N$ iterations of a computation (Incrementally Verifiable Computation, IVC). Running SuperSpartan naively $N$ times would force $N$ inner sum-checks and $N$ expensive polynomial commitment openings.
+The catch is that you cannot fold two CCS instances linearly right away. Taking a random linear combination $z^{(1)} + \rho \cdot z^{(2)}$ inside a quadratic product $(M_1 z) \circ (M_2 z)$ produces unwanted cross-terms $(M_1 z^{(1)}) \circ (M_2 z^{(2)})$ (Nova absorbs these with an error vector $E$ and extra commitments, which grows costly for higher-degree CCS).
 
-> **The core idea of HyperNova:** At each step, **do not run the inner sum-check and do not open any commitment.** Instead, package the leftover linear claims $(r,\; \{v_1, \dots, v_t\})$ into an accumulated **Linearised Committed CCS (LCCCS)** instance, fold the next incoming **Committed CCS (CCCS)** instance into it using a single outer sum-check and a single linear commitment combination $C_{\text{acc}} \leftarrow C_{\text{acc}} + \rho \cdot C_{\text{new}}$, and run the inner sum-check and commitment opening **only once** at the very end.
+> **The core idea of HyperNova:** Instead of folding nonlinear CCS constraints directly, use the outer sum-check to reduce them to **purely linear** inner-product claims, packaged into an accumulated **Linearised Committed CCS (LCCCS)** instance. At each step, fold the next incoming **Committed CCS (CCCS)** instance into the running accumulator using a single outer sum-check and one linear commitment update $C_{\text{acc}} \leftarrow C_{\text{acc}} + \rho \cdot C_{\text{new}}$, with zero cross-terms, no error vector, no inner sum-check, and no commitment opening. Run the inner sum-check and open the commitment **only once** at the very end.
 
 ## CCCS and LCCCS
 
-Recall from Part 1 that a CCS structure $s = ([M_1, \dots, M_t], [S_1, \dots, S_q], [c_1, \dots, c_q])$ with $m \times n$ matrices defines a relation on $z = (\omega, \mathrm{io}) \in \mathbb{F}^n$ (where $\mathrm{io}$ ends in the constant $1$, matching $z = (\omega, x, 1)$ from Part 1):
+Recall from Part 1 that a CCS structure $s = ([M_1, \dots, M_t], [S_1, \dots, S_q], [c_1, \dots, c_q])$ with $m \times n$ matrices defines a relation on $z = (\omega, \mathrm{io}) \in \mathbb{F}^n$, where $\omega$ is the private witness and $\mathrm{io} = (\mathrm{x}, 1)$ holds the public inputs together with a trailing constant $1$:
 
 $$
 \forall x \in \{0,1\}^{\log m}, \qquad \sum_{i=1}^{q} c_i \cdot \prod_{j \in S_i} \left(\sum_{y \in \{0,1\}^{\log n}} \widetilde{M}_j(x, y) \cdot \widetilde{z}(y)\right) = 0.
 $$
 
-To fold CCS instances cleanly across iterations while keeping the witness $\omega$ hidden, HyperNova defines two committed relations:
+To fold CCS instances cleanly while keeping $\omega$ hidden, HyperNova defines two committed relations (note that the HyperNova paper writes the scalar $u$ separately from $\mathrm{x}$ as $(C, u, \mathrm{x}, \dots)$; below we keep $\mathrm{io} = (\mathrm{x}, u)$ grouped so $z = (\omega, \mathrm{io})$ splits into two clean halves):
 
-1. **Committed CCS ($\mathcal{R}_{\text{CCCS}}$):** a standard CCS instance $(C, \mathrm{io})$ paired with a private witness $\omega$ such that $C = \mathsf{Commit}(\omega)$ and $z = (\omega, \mathrm{io})$ satisfies the CCS equation above (with trailing constant $u = 1$ inside $\mathrm{io}$).
-2. **Linearised Committed CCS ($\mathcal{R}_{\text{LCCCS}}$):** a running accumulator $(C, u, \mathrm{io}, r, \{v_1, \dots, v_t\})$ paired with a private witness $\omega$ such that $C = \mathsf{Commit}(\omega)$ and, for every $j \in \{1, \dots, t\}$,
+1. **Committed CCS ($\mathcal{R}_{\text{CCCS}}$):** a standard CCS instance $(C, \mathrm{io})$ paired with a private witness $\omega$ such that $C = \mathsf{Commit}(\omega)$, $\mathrm{io} = (\mathrm{x}, 1)$ ends in $u = 1$, and $z = (\omega, \mathrm{io})$ satisfies the CCS equation above.
+2. **Linearised Committed CCS ($\mathcal{R}_{\text{LCCCS}}$):** a running accumulator $(C, \mathrm{io}, r, \{v_1, \dots, v_t\})$ with $\mathrm{io} = (\mathrm{x}, u)$ paired with a private witness $\omega$ such that $C = \mathsf{Commit}(\omega)$ and, for every $j \in \{1, \dots, t\}$,
 
 $$
 v_j = \sum_{y \in \{0,1\}^{\log n}} \widetilde{M}_j(r, y) \cdot \widetilde{z}(y), \qquad z = (\omega, \mathrm{io}).
@@ -74,7 +73,9 @@ fibonacci(x_2, x_1, y_2, y_1) {
 ```
 
 - **Iteration 1:** inputs $(x_2, x_1, y_2, y_1) = (0, 1, 2, 3) \implies (x, y, t) = (1, 6, 6)$, giving $z^{(1)} = (0, 1, 1, 2, 3, 6, 6, 1)$.
-- **Iteration 2:** inputs $(x_2, x_1, y_2, y_1) = (1, 1, 3, 6) \implies (x, y, t) = (2, 18, 36)$, giving $z^{(2)} = (1, 1, 2, 3, 6, 18, 36, 1)$.
+- **Iteration 2:** takes Iteration 1's shifted state $(x_1, x, y_1, y) = (1, 1, 3, 6)$ as its inputs, yielding $(x, y, t) = (2, 18, 36)$ and $z^{(2)} = (1, 1, 2, 3, 6, 18, 36, 1)$.
+
+In a full IVC system, an augmented step circuit also enforces that step $i$'s inputs match step $i - 1$'s outputs and executes the folding verifier in-circuit; here we isolate the folding scheme itself so every polynomial and group element stays visible by hand.
 
 ### Witness/public split and Pedersen commitments
 
@@ -175,9 +176,9 @@ C2 = (32 : 71 : 1)
 
 ## Iteration 1 (Base Case: CCCS to LCCCS)
 
-In the first iteration, the accumulator is empty ($R_{\text{acc}}^{(0)} = \bot$), so we only process the incoming CCCS instance $R^{(1)} = (C^{(1)}, \mathrm{io}^{(1)})$ with witness $\omega^{(1)}$.
+In the first iteration, the accumulator is empty ($R_{\text{acc}}^{(0)} = \bot$), so Iteration 1 is simply SuperSpartan's outer sum-check on $R^{(1)} = (C^{(1)}, \mathrm{io}^{(1)})$, stopped halfway before the inner sum-check.
 
-Just as in Part 1, writing $H_i(X) := \sum_{y \in \{0,1\}^3} \widetilde{M}_i(X, y)\widetilde{z}^{(1)}(y)$ for each $i \in \{1, 2, 3\}$, the CCS constraint is $G^{(1)}(x) = 0$ for all $x \in \{0,1\}^2$, where
+Writing $H_i(X) := \sum_{y \in \{0,1\}^3} \widetilde{M}_i(X, y)\widetilde{z}^{(1)}(y)$ for each $i \in \{1, 2, 3\}$, the CCS constraint is $G^{(1)}(x) = 0$ for all $x \in \{0,1\}^2$, where
 
 $$
 G^{(1)}(X) := H_1(X) \cdot H_2(X) - H_3(X).
@@ -243,7 +244,7 @@ Outer sum-check verified.
 Here is where HyperNova diverges from SuperSpartan: **we stop here.** Instead of running a 3-round inner sum-check to verify $(v_1, v_2, v_3)$, we package those unverified claims into our first accumulated LCCCS instance:
 
 $$
-R_{\text{acc}}^{(1)} = \bigl(C^{(1)},\; u^{(1)} = 1,\; \mathrm{io}^{(1)},\; r^{(1)} = (95, 70),\; \{v_1, v_2, v_3\}\bigr) \in \mathcal{R}_{\text{LCCCS}}.
+R_{\text{acc}}^{(1)} = \bigl(C^{(1)},\; \mathrm{io}^{(1)},\; r^{(1)} = (95, 70),\; \{v_1, v_2, v_3\}\bigr) \in \mathcal{R}_{\text{LCCCS}} \qquad (\text{with } u^{(1)} = 1 \text{ inside } \mathrm{io}^{(1)}).
 $$
 
 Checking $R_{\text{acc}}^{(1)}$ later will prove that $(v_1, v_2, v_3)$ were honest, which by the check above proves that Iteration 1's CCS relation held.
@@ -254,15 +255,17 @@ Now Iteration 2 arrives as a fresh CCCS instance $R^{(2)} = (C^{(2)}, \mathrm{io
 
 ### Rewriting LCCCS claims onto the same hypercube
 
-How can we combine $R_{\text{acc}}^{(1)}$ (three evaluation claims $v_j = H_j(r^{(1)})$) with $R^{(2)}$ (a zero-check $G^{(2)}(x) = 0$ on $\{0,1\}^2$) inside **one** sum-check?
+At first glance, it might seem strange to run another sum-check on $R_{\text{acc}}^{(1)}$ when we already reduced it to $(v_1, v_2, v_3)$ at $r^{(1)}$. The reason is geometric: to fold two linear claims into a single $\widetilde{M}_j(r, \cdot)$ inner product, both instances must be evaluated at the **same row point**. Right now $R_{\text{acc}}^{(1)}$ lives at the old point $r^{(1)} = (95, 70)$, while $R^{(2)}$ has not been reduced to a point at all.
 
-The trick is **Lemma 6 of HyperNova**: because each $H_j(X) = \sum_{y \in \{0,1\}^3} \widetilde{M}_j(X, y) \cdot \widetilde{z}^{(1)}(y)$ is already a multilinear polynomial in $X = (X_1, X_2)$, it equals its own multilinear extension:
+Running one batched outer sum-check over both instances solves both jobs at once: it **moves** $R_{\text{acc}}^{(1)}$'s claims from $r^{(1)}$ to a fresh shared point $r^{(2)}$, while simultaneously **linearizing** $R^{(2)}$ at that exact same $r^{(2)}$.
+
+To put $R_{\text{acc}}^{(1)}$'s evaluation claims $v_j = H_j(r^{(1)})$ on the same Boolean hypercube $\{0,1\}^2$ as $R^{(2)}$'s zero-check, we use **Lemma 6 of HyperNova**: because each $H_j(X) = \sum_{y \in \{0,1\}^3} \widetilde{M}_j(X, y) \cdot \widetilde{z}^{(1)}(y)$ is already multilinear in $X = (X_1, X_2)$, it equals its own multilinear extension:
 
 $$
 H_j(r^{(1)}) = \sum_{x \in \{0,1\}^2} \widetilde{eq}(r^{(1)}, x) \cdot H_j(x).
 $$
 
-Defining $L_j(X) := \widetilde{eq}(r^{(1)}, X) \cdot H_j(X)$ (individual degree $\le 2$), each LCCCS claim $v_j = H_j(r^{(1)})$ becomes a sum over the **exact same hypercube $\{0,1\}^2$** as the incoming CCCS zero-check $0 = \sum_{x \in \{0,1\}^2} Q^{(2)}(x)$ where $Q^{(2)}(X) := \widetilde{eq}(\beta^{(2)}, X) \cdot G^{(2)}(X)$ (individual degree $\le 3$)!
+Defining $L_j(X) := \widetilde{eq}(r^{(1)}, X) \cdot H_j(X)$ (individual degree $\le 2$), each LCCCS claim $v_j = H_j(r^{(1)})$ becomes a sum over $\{0,1\}^2$, matching the incoming CCCS zero-check $0 = \sum_{x \in \{0,1\}^2} Q^{(2)}(x)$ where $Q^{(2)}(X) := \widetilde{eq}(\beta^{(2)}, X) \cdot G^{(2)}(X)$ (individual degree $\le 3$).
 
 ```python
 # Rewrite the three LCCCS claims v_j = H_j(r^(1)) as hypercube sums over {0,1}^2
@@ -394,7 +397,7 @@ thetas = [83, 45, 3]
 Iteration 2 outer check verified.
 ```
 
-Now comes the magic of folding! Because $\sigma_i$ and $\theta_i$ share the **same matrix point $r^{(2)}$** and the **same matrices $\widetilde{M}_i$**, the verifier samples a single random folding challenge $\rho = 45$ and merges both instances linearly:
+Now both instances meet at the same row point $r^{(2)}$ and share the same matrices $\widetilde{M}_i$. **After** receiving $(\sigma_1, \sigma_2, \sigma_3)$ and $(\theta_1, \theta_2, \theta_3)$, the verifier samples a random folding challenge $\rho = 45$ and merges both instances linearly:
 
 $$
 \begin{aligned}
@@ -403,7 +406,7 @@ v'_i &= \sigma_i + \rho \cdot \theta_i = \sum_{y \in \{0,1\}^3} \widetilde{M}_i(
 \end{aligned}
 $$
 
-while the prover privately folds the witness $\omega_{\text{acc}} = \omega^{(1)} + \rho \cdot \omega^{(2)}$.
+while the prover privately folds the witness $\omega_{\text{acc}} = \omega^{(1)} + \rho \cdot \omega^{(2)}$. Because $\rho$ is chosen *after* the prover commits to $\sigma_i$ and $\theta_i$, a cheating prover who lied about either tuple (for instance, shifting error between them so the outer check still passed) can only make $v'_i = \sigma_i + \rho \theta_i$ agree with the true folded inner product with probability $1/|\mathbb{F}|$.
 
 ```python
 # Verifier samples folding challenge rho = 45 and folds public instance + commitment
@@ -427,7 +430,7 @@ io_acc = (71, 8, 10, 46)  (u_acc = 46)
 v_acc  = [90, 83, 83]
 ```
 
-Look at what just happened: we folded Iteration 1 and Iteration 2 into one LCCCS accumulator $R_{\text{acc}}^{(2)} = (C_{\text{acc}}, u_{\text{acc}}, \mathrm{io}_{\text{acc}}, r^{(2)}, \{v'_1, v'_2, v'_3\})$ with **one curve scalar multiplication, zero inner sum-checks, and zero commitment openings**. If we had $1{,}000$ Fibonacci iterations, we would simply repeat this exact folding step $998$ more times!
+Look at what just happened: we folded Iteration 1 and Iteration 2 into one LCCCS accumulator $R_{\text{acc}}^{(2)} = (C_{\text{acc}}, \mathrm{io}_{\text{acc}}, r^{(2)}, \{v'_1, v'_2, v'_3\})$ with **one curve scalar multiplication, zero inner sum-checks, and zero commitment openings**. If we had $1{,}000$ Fibonacci iterations, we would simply repeat this exact folding step $998$ more times.
 
 ## Final Verification (Decider)
 
@@ -496,7 +499,7 @@ $$
 q_3(r''_3) \stackrel{?}{=} \Bigl(\widetilde{M}_1(r^{(2)}, r'') + \alpha \widetilde{M}_2(r^{(2)}, r'') + \alpha^2 \widetilde{M}_3(r^{(2)}, r'')\Bigr) \cdot \widetilde{z}_{\text{acc}}(r'').
 $$
 
-The verifier can evaluate the matrix factor at $(r^{(2)}, r'')$, **but cannot evaluate $\widetilde{z}_{\text{acc}}(r'')$ directly because the witness half $\omega_{\text{acc}}$ is private!** That is where our folded commitment $C_{\text{acc}}$ completes the proof.
+The verifier can evaluate the matrix factor at $(r^{(2)}, r'')$, **but cannot evaluate $\widetilde{z}_{\text{acc}}(r'')$ directly because the witness half $\omega_{\text{acc}}$ is private.** That is where our folded commitment $C_{\text{acc}}$ completes the proof.
 
 <a id="commitments-by-hand"></a>
 
@@ -539,7 +542,9 @@ An Inner Product Argument (IPA) proves both in $\log_2 4 = 2$ halving rounds ($4
 
 #### IPA Round 1 (length 4 to 2)
 
-Split $\omega_{\text{acc}} = (\omega_L, \omega_R)$, $G = (G_L, G_R)$, and $q = (q_L, q_R)$ into left and right halves of length $2$. The prover sends the cross-terms
+Split $\omega_{\text{acc}} = (\omega_L, \omega_R)$, $G = (G_L, G_R)$, and $q = (q_L, q_R)$ into left and right halves of length $2$. To halve the vectors without losing the original inner products, we will scale $\omega$'s halves by $(u_1, u_1^{-1})$ and the public bases $(G, q)$ by the inverse pair $(u_1^{-1}, u_1)$. On the diagonal, $u_1 \cdot u_1^{-1} = 1$ cancels out and preserves $\langle \omega_L, G_L \rangle + \langle \omega_R, G_R \rangle = C_{\text{acc}}$, while the off-diagonal cross-terms land cleanly on $u_1^2$ and $u_1^{-2}$ (and identically for $e$).
+
+Before learning $u_1$, the prover sends those four cross-terms:
 
 $$
 \begin{aligned}
@@ -556,8 +561,6 @@ $$
 C^{(1)} &= u_1^2 L_{1,C} + C_{\text{acc}} + u_1^{-2} R_{1,C}, & e^{(1)} &= u_1^2 L_{1,e} + e + u_1^{-2} R_{1,e}.
 \end{aligned}
 $$
-
-Expanding $\langle u_1 \omega_L + u_1^{-1} \omega_R,\; u_1^{-1} G_L + u_1 G_R \rangle$ cancels $u_1 \cdot u_1^{-1} = 1$ on the diagonal ($\langle \omega_L, G_L \rangle + \langle \omega_R, G_R \rangle = C_{\text{acc}}$) and leaves exactly $u_1^2 L_{1,C} + u_1^{-2} R_{1,C}$ on the cross-terms (and identically for $e^{(1)}$).
 
 ```python
 def ipa_fold(w, G, q, C, e, u):
@@ -648,11 +651,11 @@ Watch how every check cascades backwards from the single final IPA opening all t
 $$
 \begin{aligned}
 \text{IPA opening of } C_{\text{acc}} \text{ at } (r''_1, r''_2)
-&\overset{\text{w.h.p.}}{\Longrightarrow} \text{final inner sum-check validates } v'_i = \sigma_i + \rho \theta_i \\
-&\overset{\text{w.h.p.}}{\Longrightarrow} \sigma_i = H_i(r^{(2)}) \text{ and } \theta_i = \sum_y \widetilde{M}_i(r^{(2)}, y)\widetilde{z}^{(2)}(y) \\
+&\overset{\text{w.h.p.}}{\Longrightarrow} \text{final inner sum-check validates } v'_i = \sum_{y} \widetilde{M}_i(r^{(2)}, y)\widetilde{z}_{\text{acc}}(y) \\
+&\overset{\text{w.h.p.}}{\Longrightarrow} \text{by random } \rho,\; \sigma_i = H_i(r^{(2)}) \text{ and } \theta_i = \sum_{y} \widetilde{M}_i(r^{(2)}, y)\widetilde{z}^{(2)}(y) \\
 &\overset{\text{w.h.p.}}{\Longrightarrow} \text{Iteration 2's outer sum-check validates } \sum_{x} g(x) = \sum_{j=1}^3 \gamma^j v_j \\
 &\overset{\text{w.h.p.}}{\Longrightarrow} \text{both } R_{\text{acc}}^{(1)} \in \mathcal{R}_{\text{LCCCS}} \text{ and } R^{(2)} \in \mathcal{R}_{\text{CCCS}} \text{ are valid} \\
-&\overset{\text{w.h.p.}}{\Longrightarrow} R^{(1)} \in \mathcal{R}_{\text{CCCS}} \text{ is valid (and by induction, all } N \text{ iterations!).}
+&\overset{\text{w.h.p.}}{\Longrightarrow} R^{(1)} \in \mathcal{R}_{\text{CCCS}} \text{ is valid (and by induction, all } N \text{ iterations).}
 \end{aligned}
 $$
 
@@ -663,6 +666,6 @@ At each iteration $k$, the random point $r^{(k)} \in \mathbb{F}^{\log m}$ genera
 | **Folding step** (`LCCCS + CCCS -> LCCCS`) | $N$ times (once per step) | $\log m$ outer rounds only | $1$ scalar mul + $1$ point addition ($C_{\text{acc}} + \rho C_{\text{new}}$) |
 | **Final decider** (`Verify LCCCS`) | **Once** (at the very end) | $\log n$ batched inner rounds | **1** PCS opening of $C_{\text{acc}}$ |
 
-We folded two Fibonacci iterations, folded their Pedersen commitments linearly with zero intermediate openings, and verified the entire computation with a single final inner sum-check and a single IPA opening.
+Whether you run $2$ steps or $10^6$, the per-step cost stays fixed at one outer sum-check and one elliptic-curve scalar multiplication, while the expensive inner sum-check and commitment opening happen only once at the end. That is what makes HyperNova so effective as the engine behind IVC and zkVMs.
 
 Thanks for reading!
