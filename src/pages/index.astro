@@ -8,6 +8,14 @@ const publications = (await getCollection('publications'))
   .filter((entry) => !entry.data.draft)
   .sort((a, b) => b.data.date.localeCompare(a.data.date));
 
+const posts = (await getCollection('writing'))
+  .filter((entry) => !entry.data.draft)
+  .sort((a, b) => {
+    const byDate = b.data.date.localeCompare(a.data.date);
+    if (byDate !== 0) return byDate;
+    return (a.data.seriesPart ?? 0) - (b.data.seriesPart ?? 0);
+  });
+
 const allTags = Array.from(
   new Set(publications.flatMap((entry) => entry.data.tags))
 ).sort();
@@ -106,6 +114,82 @@ const allTags = Array.from(
       {publications.map((entry) => <PublicationItem entry={entry} />)}
     </ol>
   </section>
+
+  {
+    posts.length > 0 && (
+      <section id="writing" class="section" aria-labelledby="writing-heading">
+        <div class="section-header">
+          <h2 id="writing-heading" class="section-title">Technical Writing</h2>
+          <span class="section-count">
+            {posts.length} {posts.length === 1 ? 'article' : 'articles'}
+          </span>
+        </div>
+
+        <ol class="pub-list">
+          {posts.map((post) => {
+            const href = post.data.externalUrl ?? `/writing/${post.id}`;
+            const external = Boolean(post.data.externalUrl);
+            const year = post.data.date.slice(0, 4);
+            return (
+              <li class="pub-item">
+                <div class="pub-rail">
+                  <span class="pub-year">{year}</span>
+                  {post.data.seriesPart ? (
+                    <span class="pub-id-badge">Part {post.data.seriesPart}</span>
+                  ) : (
+                    <span class="pub-id-badge">Article</span>
+                  )}
+                </div>
+                <div class="pub-body">
+                  <h3 class="pub-title">
+                    <a
+                      href={href}
+                      target={external ? '_blank' : undefined}
+                      rel={external ? 'noopener noreferrer' : undefined}
+                    >
+                      {post.data.title}
+                      {external ? ' ↗' : ''}
+                    </a>
+                  </h3>
+                  {post.data.originalVenue && (
+                    <p class="pub-venue">
+                      Originally published on {post.data.originalVenue} ({post.data.date})
+                    </p>
+                  )}
+                  <p class="pub-summary">{post.data.summary}</p>
+                  <div class="pub-actions">
+                    <a class="action-chip primary" href={href}>
+                      Read article →
+                    </a>
+                    {post.data.notebookUrl && (
+                      <a
+                        class="action-chip"
+                        href={post.data.notebookUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        SageMath Notebook ↗
+                      </a>
+                    )}
+                    {post.data.originalUrl && (
+                      <a
+                        class="action-chip"
+                        href={post.data.originalUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        Original post ↗
+                      </a>
+                    )}
+                  </div>
+                </div>
+              </li>
+            );
+          })}
+        </ol>
+      </section>
+    )
+  }
 
   <script is:inline>
     (function () {
