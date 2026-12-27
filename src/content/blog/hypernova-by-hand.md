@@ -1,7 +1,7 @@
 ---
 title: "HyperNova by Hand"
 date: "2024-08-05"
-summary: "Part 2 of the series: a step-by-step walkthrough of HyperNova's multi-folding scheme for Linearised Committed CCS (LCCCS) and Committed CCS (CCCS) instances using SageMath."
+summary: "Part 2 of the series: a step-by-step walkthrough of HyperNova's multi-folding scheme for Linearised Committed CCS (LCCCS) and Committed CCS (CCCS) instances, including additively homomorphic Pedersen commitments and a single final IPA opening."
 tags:
   - "Folding Schemes"
   - "Sum-Check"
@@ -16,1225 +16,469 @@ interactive: true
 draft: false
 ---
 
-> *I'd like to thank Nicolas Mohnblatt for brainstorming, discussing and reviewing this article, and for his many shared insights, and to Srinath Setty for providing the inspiration for this work and feedback.*
+> *I'd like to thank Nicolas Mohnblatt for brainstorming, discussing and reviewing this article, and for his many shared insights, and Srinath Setty for providing the inspiration for this work and feedback.*
 > *This article wouldn't have been possible without them. All mistakes are my own.*
 
-This article was originally written on a SageMath Jupyter notebook, which can be found [here](https://github.com/Acentelles/blogposts/tree/main/hypernova).
+This article was originally written as a SageMath Jupyter notebook, available [here](https://github.com/Acentelles/blogposts/tree/main/hypernova). You can run every code cell directly on this page via **Enable Interactive Mode** above, or download the updated `.ipynb` file.
 
-## Folding CCS relations in HyperNova
+## From SuperSpartan to HyperNova
 
-In [part 1](/blog/superspartan-by-hand), we managed to verify the validity of a CCS relation using the sum-check. The goal was to get ourselves familiar with the mechanics of the protocol. In particular, we saw that two sum-checks are run for such a CCS relation, and how the two sum-checks relate.
+In [part 1: SuperSpartan by Hand](/blog/superspartan-by-hand), we proved a single CCS instance with two sum-checks:
 
-- **Outer sum-check**: $0 = G(x)$ for all $x \in \{0,1\}^2$.
-- **(Batched) inner sum-checks**: $v_j = \sum_{y\in \{0,1\}^{3}} \widetilde{M}_j(r,y) \cdot \widetilde{z}(y)$
+1. **Outer sum-check** ($\log m$ rounds): collapses $m$ row constraints into three linear inner claims $(r,\; \{T_1, T_2, T_3\})$ where $T_j = \sum_{y \in \{0,1\}^{\log n}} \widetilde{M}_j(r, y) \cdot \widetilde{z}(y)$.
+2. **Batched inner sum-check** ($\log n$ rounds) + **commitment opening**: proves $T_1, T_2, T_3$ and opens the witness commitment at the final point.
 
-The goal of this post is to go beyond a single CCS instance to a folding of many as is done in the HyperNova paper. One of the main insights of folding in HyperNova is that we can accumulate or delay the computation of the inner sum-checks.
+Suppose we now want to prove $N$ iterations of a computation (Incrementally Verifiable Computation, IVC). Running SuperSpartan naively $N$ times would force $N$ inner sum-checks and $N$ expensive polynomial commitment openings.
 
-## Linearised Committed CCS (LCCCS)
+> **The core idea of HyperNova:** At each step, **do not run the inner sum-check and do not open any commitment.** Instead, package the leftover linear claims $(r,\; \{v_1, \dots, v_t\})$ into an accumulated **Linearised Committed CCS (LCCCS)** instance, fold the next incoming **Committed CCS (CCCS)** instance into it using a single outer sum-check and a single linear commitment combination $C_{\text{acc}} \leftarrow C_{\text{acc}} + \rho \cdot C_{\text{new}}$, and run the inner sum-check and commitment opening **only once** at the very end.
 
-Recall that a *relation* $\mathcal{R}$ in CCS is composed by:
-- a *structure* $s := ([M_1, ..., M_t], [S_1,...,S_q], [c_1, ..., c_q])$, plus some other bound parameters such as the number of rows $m$ and columns $n$ of the matrices $M_i$. 
-- an *instance*, which consists of public inputs $x \in \mathbb{F}^l$ and private inputs $\omega \in \mathbb{F}^{n - l - 1}$.
+## CCCS and LCCCS (and why the scalar u exists)
 
-that satisfies that $(s, x, \omega) \in \mathcal{R}_{CCS}$ if and only if for all $x \in \{0,1\}^{\log m}$
+Recall from Part 1 that a CCS structure $s = ([M_1, \dots, M_t], [S_1, \dots, S_q], [c_1, \dots, c_q])$ with $m \times n$ matrices defines a relation on $z = (\omega, \mathrm{io}) \in \mathbb{F}^n$ (where $\mathrm{io}$ ends in the constant $1$, matching $z = (\omega, x, 1)$ from Part 1):
 
 $$
-\begin{aligned}
-& \sum_{i=1}^q c_i \cdot (\prod_{j\in S_i} (\sum_{y\in \{0,1\}^{\log n}} \widetilde{M}_j(x,y) \cdot \widetilde{z}(y))) = 0
-\end{aligned}
+\forall x \in \{0,1\}^{\log m}, \qquad \sum_{i=1}^{q} c_i \cdot \prod_{j \in S_i} \left(\sum_{y \in \{0,1\}^{\log n}} \widetilde{M}_j(x, y) \cdot \widetilde{z}(y)\right) = 0.
 $$
 
-where $\widetilde{z}(y)=\widetilde{(\omega, x, 1)}(y)$
+To fold CCS instances cleanly across iterations while keeping the witness $\omega$ hidden, HyperNova defines two committed relations:
 
-In HyperNova, CCS relations are modified for folding:
-
-- A *Linearised CCS* relation $\mathcal{R}_{LCCS}$ contains only inner linear sum-checks. Concretely,
-
-$$
-\begin{aligned}
-(s, (u, x, r, \{v_1,...,v_t\}), \widetilde{w}) \in \mathcal{R}_{LCCS} 
-\iff v_i = \sum_{y \in \{ 0,1\}^{\log n}} \widetilde{M_i}(r, y) \cdot \widetilde{z}(y)
-\end{aligned}.
-$$
-
-> One can think of an LCCS instance as an object that encapsulates the inner sum-checks that are left after computing the outer sum-check of a CCS instance. 
-
-- A *Committed CCS* relation $(C, s, x, \omega) \in \mathcal{R}_{CCCS}$ is a CCS instance where a commitment to the witness $\omega$ is also presented in the instance.
-- A *Linearised Committed CCS* instance $(C, s, (u, x, r, \{v_1,...,v_t\}), \widetilde{w}) \in \mathcal{R}_{LCCCS}$ is a linearised instance with a commitment to the witness $\omega$ of the instance.
-
-## Multi-folding for CCS construction
-
-Folding in HyperNova takes an *accumulated* relation $R_1 \in \mathcal{R}_{LCCCS}$ and a new, incoming relation $R_2 \in \mathcal{R}_{CCCS}$, and returns a new accumulated relation $R_3 \in \mathcal{R}_{LCCCS}$.
+1. **Committed CCS ($\mathcal{R}_{\text{CCCS}}$):** a standard CCS instance $(C, \mathrm{io})$ paired with a private witness $\omega$ such that $C = \mathsf{Commit}(\omega)$ and $z = (\omega, \mathrm{io})$ satisfies the CCS equation above (with trailing constant $u = 1$ inside $\mathrm{io}$).
+2. **Linearised Committed CCS ($\mathcal{R}_{\text{LCCCS}}$):** a running accumulator $(C, u, \mathrm{io}, r, \{v_1, \dots, v_t\})$ paired with a private witness $\omega$ such that $C = \mathsf{Commit}(\omega)$ and, for every $j \in \{1, \dots, t\}$,
 
 $$
-\begin{aligned}
-f : \mathcal{R}_{LCCCS} \times \mathcal{R}_{CCCS} &\to \mathcal{R}_{LCCCS} \\
-(R_1, R_2) &\mapsto R_3 
-\end{aligned}
+v_j = \sum_{y \in \{0,1\}^{\log n}} \widetilde{M}_j(r, y) \cdot \widetilde{z}(y), \qquad z = (\omega, \mathrm{io}).
 $$
 
-More precisely, a folding step will require us to prove the sums in:
-- $R_1 \in \mathcal{R}_{LCCCS}$: $v_i = \sum_{y \in \{ 0,1\}^{\log n}} \widetilde{M_i}(r, y) \cdot \widetilde{z}(y)$
-- $R_2 \in \mathcal{R}_{CCCS}$: $\sum_{i=1}^q c_i \cdot (\prod_{j\in S_i} (\sum_{y\in \{0,1\}^{\log n}} \widetilde{M}_j(x,y) \cdot \widetilde{z}(y))) = 0$
+> **Why does LCCCS carry a relaxation scalar $u$?** A fresh CCCS vector $z^{(2)}$ ends in the constant $1$. When we fold an accumulated vector $z^{(1)}$ (ending in $u^{(1)}$) with $z^{(2)}$ via $z_{\text{acc}} = z^{(1)} + \rho \cdot z^{(2)}$, the trailing entry becomes $u_{\text{acc}} = u^{(1)} + \rho \cdot 1$ instead of $1$. Generalizing that trailing constant to $u$ makes the relation closed under linear combinations!
 
-while delaying some of the sum-checks for later steps, which are encoded in $R_3 \in \mathcal{R}_{LCCCS}$.
+One **multi-folding step** takes an accumulated instance $R_{\text{acc}} \in \mathcal{R}_{\text{LCCCS}}$ and a fresh instance $R_{\text{new}} \in \mathcal{R}_{\text{CCCS}}$, and produces a new accumulated instance $R'_{\text{acc}} \in \mathcal{R}_{\text{LCCCS}}$:
 
-## Folding Fibonacci
+$$
+\mathcal{R}_{\text{LCCCS}} \times \mathcal{R}_{\text{CCCS}} \longrightarrow \mathcal{R}_{\text{LCCCS}}.
+$$
 
-To illustrate the workings of folding in HyperNova, we'll perform two iterations of our Fibonacci example:
+> "Multi-folding" refers to the fact that HyperNova can fold multiple LCCCS and CCCS instances at once (even across different shapes). In our Fibonacci example, every iteration shares the same $4 \times 8$ CCS structure $s = ([M_1, M_2, M_3], [\{1, 2\}, \{3\}], [1, -1])$.
+
+## Setup: Two Fibonacci iterations with commitments
+
+We fold two consecutive iterations of Part 1's Fibonacci step function:
 
 ```rust
 // i-th iteration
 fibonacci(x_2, x_1, y_2, y_1) {
     x = x_1 + x_2 // Fibonacci
     y = y_1 * y_2 // Multiplicative Fibonacci
-    t = x * y     // Fibonacci x (Multiplicative Fibonacci)
+    t = x * y     // Fibonacci * (Multiplicative Fibonacci)
     (x, y, t)
 }
 ```
 
-Recall that a Fibonacci iteration arithmetises in CCS as follows:
+- **Iteration 1:** inputs $(x_2, x_1, y_2, y_1) = (0, 1, 2, 3) \implies (x, y, t) = (1, 6, 6)$, giving $z^{(1)} = (0, 1, 1, 2, 3, 6, 6, 1)$.
+- **Iteration 2:** inputs $(x_2, x_1, y_2, y_1) = (1, 1, 3, 6) \implies (x, y, t) = (2, 18, 36)$, giving $z^{(2)} = (1, 1, 2, 3, 6, 18, 36, 1)$.
+
+### Witness/public split and Pedersen commitments
+
+In HyperNova, $z = (\omega, \mathrm{io}) \in \mathbb{F}^n$ is split into two equal halves of length $n/2 = 4$:
+- **Private witness half $\omega \in \mathbb{F}^4$** (indices $0, 1, 2, 3$, where top column bit $y_3 = 0$): we treat $(x_2, x_1, x, y_2)$ as private and commit to $\omega$.
+- **Public half $\mathrm{io} \in \mathbb{F}^4$** (indices $4, 5, 6, 7$, where top column bit $y_3 = 1$): holds $(y_1, y, t, u)$, known to both prover and verifier.
+
+To commit to $\omega \in \mathbb{F}_{101}^4$ with an **additively homomorphic** commitment over our exact scalar field $\mathbb{F}_{101}$, we pick the elliptic curve $E(\mathbb{F}_{89}) : y^2 = x^3 + x + 9$, whose group order is **exactly $101$** (prime). With four public generators $G = (G_0, G_1, G_2, G_3) \in E(\mathbb{F}_{89})^4$, the Pedersen vector commitment is
 
 $$
-\begin{aligned}  
-& \overbrace{1}^{c_1} \cdot \overbrace{\begin{bmatrix}   
-1 & 1 & 0 & 0 & 0 & 0 & 0 & 0 \\   0 & 0 & 0 & 0 & 1 & 0 & 0 & 0 \\ 0 & 0 & 1 & 0 & 0 & 0 & 0 & 0 \\ 0 & 0 & 0 & 0 & 0 & 0 & 0 & 0 \\  \end{bmatrix}  }^{M_1} 
-\overbrace{\begin{bmatrix} x_2 \\ x_1 \\ x \\ y_2 \\ y_1 \\ y \\ t \\ 1 \end{bmatrix}}^z \circ
-\overbrace{\begin{bmatrix}   0 & 0 & 0 & 0 & 0 & 0 & 0 & 1 \\   0 & 0 & 0 & 1 & 0 & 0 & 0 & 0 \\ 0 & 0 & 0 & 0 & 0 & 1 & 0 & 0 \\ 0 & 0 & 0 & 0 & 0 & 0 & 0 & 0 \\  \end{bmatrix}}^{M_2}  
-\overbrace{\begin{bmatrix} x_2 \\ x_1 \\ x \\ y_2 \\ y_1 \\ y \\ t \\ 1 \end{bmatrix}}^z \\
-+& \overbrace{(-1)}^{c_2} \cdot \overbrace{\begin{bmatrix}   0 & 0 & 1 & 0 & 0 & 0 & 0 & 0 \\   0 & 0 & 0 & 0 & 0 & 1 & 0 & 0 \\ 0 & 0 & 0 & 0 & 0 & 0 & 1 & 0 \\ 0 & 0 & 0 & 0 & 0 & 0 & 0 & 0 \\  \end{bmatrix}}^{M_3} 
-\overbrace{\begin{bmatrix} x_2 \\ x_1 \\ x \\ y_2 \\ y_1 \\ y \\ t \\ 1 \end{bmatrix}}^z
-= \overbrace{\begin{bmatrix} 0 \\ 0 \\ 0 \\ 0 \end{bmatrix}}^{\vec{0}}
-\end{aligned}
+C(\omega) := \langle \omega, G \rangle = \sum_{j=0}^{3} \omega_j \cdot G_j \in E(\mathbb{F}_{89}),
 $$
 
-> Multi-folding refers to the property that instances of different structures can be folded together. However, the structure $s_i$ for each instance in our fibonacci example will be the same. That is, $s = s_1 = s_2 = ([\widetilde{M}_1, \widetilde{M}_2, \widetilde{M}_3], [S_1, S_2], [c_1, c_2])$, where $S_1 = \{1, 2\}$, $S_2 = \{ 3 \}$, $c_1 = 1$, $c_2 = -1$.
+which satisfies $C(\omega^{(1)}) + \rho \cdot C(\omega^{(2)}) = C(\omega^{(1)} + \rho \cdot \omega^{(2)})$.
 
 ```python
-# Necessary boilerplate from our last post
+# Shared setup from Part 1 over GF(101)
 k = GF(101)
-
 R = PolynomialRing(k, 10, "x1, x2, y1, y2, y3, x11, x22, y11, y22, y33")
 x1, x2, y1, y2, y3, x11, x22, y11, y22, y33 = R.gens()
 
 eqx = ((1 - x1)*(1 - x11) + x1*x11) * ((1 - x2)*(1 - x22) + x2*x22)
 eqy = ((1 - y1)*(1 - y11) + y1*y11) * ((1 - y2)*(1 - y22) + y2*y22) * ((1 - y3)*(1 - y33) + y3*y33)
-
-M1 = Matrix(k, [
-    [1,1,0,0,0,0,0,0],
-    [0,0,0,0,1,0,0,0],
-    [0,0,1,0,0,0,0,0],
-    [0,0,0,0,0,0,0,0]
-])
-
-M2 = Matrix(k, [
-    [0,0,0,0,0,0,0,1],
-    [0,0,0,1,0,0,0,0],
-    [0,0,0,0,0,1,0,0],
-    [0,0,0,0,0,0,0,0]
-])
-
-M3 = Matrix(k, [
-    [0,0,1,0,0,0,0,0],
-    [0,0,0,0,0,1,0,0],
-    [0,0,0,0,0,0,1,0],
-    [0,0,0,0,0,0,0,0]
-])
-```
-
-Recall also that the multilinear extensions $\widetilde{M_i}$ of $M_i$ and $\widetilde{z}$ of $z$ are defined as 
-
-$$
-\begin{aligned}
-\widetilde{M_i}(X, Y) &:= \sum_{x \in \{0, 1 \}^{s}} \sum_{y \in \{0, 1 \}^{s'}} M_i(x, y) \cdot \widetilde{eq}(x, X) \cdot \widetilde{eq}(y, Y)
-\end{aligned}
-$$
-
-$$
-\widetilde{z}(Y) := \sum_{y \in \{0, 1 \}^{s'}} z(y) \cdot \widetilde{eq}(y, Y).
-$$
-
-And that to apply the sum-check, the CCS relation 
-
-$$
-1 \cdot (M_1 \cdot z \circ M_2 \cdot z) + (-1) \cdot (M_3 \cdot z) = \vec{0}
-$$
-
-is thus turned into a polynomial equation
-
-$$
-\begin{aligned}
-G((X_1, X_2)) := & 1 \cdot (\sum_{y \in \{0, 1 \}^3} \widetilde{M_1}((X_1, X_2), y) \cdot \widetilde{z}(y) \cdot \sum_{y \in \{0, 1 \}^{3}} \widetilde{M_2}((X_1, X_2), y) \cdot \widetilde{z}(y)) \\  + & (-1) \cdot (\sum_{y \in \{0, 1 \}^{3}} \widetilde{M_3}((X_1, X_2), y) \cdot \widetilde{z}(y)) = 0
-\end{aligned}
-$$
-
-```python
-# From-binary-to-decimal polynomials
 row = x1 + 2*x2
 col = y1 + 2*y2 + 4*y3
 
+M1 = Matrix(k, [[1,1,0,0,0,0,0,0],[0,0,0,0,1,0,0,0],[0,0,1,0,0,0,0,0],[0,0,0,0,0,0,0,0]])
+M2 = Matrix(k, [[0,0,0,0,0,0,0,1],[0,0,0,1,0,0,0,0],[0,0,0,0,0,1,0,0],[0,0,0,0,0,0,0,0]])
+M3 = Matrix(k, [[0,0,1,0,0,0,0,0],[0,0,0,0,0,1,0,0],[0,0,0,0,0,0,1,0],[0,0,0,0,0,0,0,0]])
+
 def Mi_linear(Mi):
     return sum([
-            sum([
-                sum([
-                    sum([
-                        sum([
-                            Mi[Integer(row(x1=x1, x2=x2))][Integer(col(y1=y1,y2=y2,y3=y3))] * eqx(x1=x1,x2=x2,x11=x11,x22=x22) * eqy(y1=y1, y11=y11, y2=y2, y22=y22, y3=y3, y33=y33)
-                        for y3 in [0,1]])
-                    for y2 in [0,1]])
-                for y1 in [0,1]])
-            for x2 in [0,1]])
-         for x1 in [0,1]])
+        Mi[Integer(row(x1=a1, x2=a2))][Integer(col(y1=b1, y2=b2, y3=b3))]
+        * eqx(x1=a1, x2=a2, x11=x11, x22=x22)
+        * eqy(y1=b1, y2=b2, y3=b3, y11=y11, y22=y22, y33=y33)
+        for a1 in [0,1] for a2 in [0,1]
+        for b1 in [0,1] for b2 in [0,1] for b3 in [0,1]
+    ])
 
 def z_linear(zi):
     return sum([
-                sum([
-                    sum([
-                        zi[Integer(col(y1=y1,y2=y2,y3=y3))]* eqy(y1=y1, y11=y11, y2=y2, y22=y22, y3=y3, y33=y33)
-                    for y3 in [0,1]])
-                for y2 in [0,1]])
-            for y1 in [0,1]])
+        zi[Integer(col(y1=b1, y2=b2, y3=b3))]
+        * eqy(y1=b1, y2=b2, y3=b3, y11=y11, y22=y22, y33=y33)
+        for b1 in [0,1] for b2 in [0,1] for b3 in [0,1]
+    ])
 
-def Mi_z_prod(Mi, zi):
-        return sum([
-                sum([
-                    sum([
-                        Mi_linear(Mi)(y11=y1,y22=y2,y33=y3) * z_linear(zi)(y11=y1,y22=y2,y33=y3)
-                    for y3 in [0,1]])
-                for y2 in [0,1]])
-            for y1 in [0,1]])
-```
-
-## Iteration 1 (base case)
-
-As we did in our previous post, we provide the initial values $x_2 = 0, x_1 = 1, y_2=2, y_1=3$ to the Fibonacci step function, which outputs $x = 1, y=6, t=6$.
-
-The ingredients for our first iterations are:
-
-- **Accumulated relation** $R_1 = \bot \in \mathcal{R}_{LCCCS}$
-- **Incoming relation** $R_2 = (s, C_2, x_2) \in \mathcal{R}_{CCCS}$
-- **Accumulated instance** $\widetilde{z}_1 = \bot$ 
-- **Incoming instance** $\widetilde{z}_2 = \widetilde{(\omega_2, x_2, 1)}$, where $\omega_2 = ()$ and $x_2 = (0,1,1,2,3,6,6)$.
-
-```python
-public_x2 = [0,1,1,2,3,6,6]
-private_w2 = []
-z2 = vector(k, private_w2 + public_x2 + [1])
-z2
-```
-
-```text
-(0, 1, 1, 2, 3, 6, 6, 1)
-```
-
-### Checking R₁ (LCCCS)
-
-In this first iteration or base case, our accumulated instance $R_1$ is empty, so there is no sum-check to run.
-
-### Checking R₂ (CCCS)
-
-The prover wants to prove that $G((x_1, x_2)) = 0$ for all $x_1, x_2 \in \{0,1\}$ using the sum-check. 
-
-That is $G((0,0))= G((0,1))= G((1,0))= G((1,1))=0$, where
-
-$$
-\begin{aligned}
-G((X_1, X_2)) := & \sum_{y \in \{0, 1 \}^3} \widetilde{M_1}((X_1, X_2), y) \cdot \widetilde{z}_2(y) \cdot \sum_{y \in \{0, 1 \}^{3}} \widetilde{M_2}((X_1, X_2), y) \cdot \widetilde{z}_2(y) \\  
--& (\sum_{y \in \{0, 1 \}^{3}} \widetilde{M_3}((X_1, X_2), y) \cdot \widetilde{z}_2(y)) = 0
-\end{aligned}
-$$
-
-```python
-G = Mi_z_prod(M1, z2) * Mi_z_prod(M2, z2) - Mi_z_prod(M3, z2)
-G
-```
-
-```text
-21*x11^2*x22^2 - 17*x11^2*x22 - 15*x11*x22^2 + 2*x11^2 + 11*x11*x22 - 2*x11
-```
-
-As we did in the previous post, we compute the multilinear extension of $G((X_1,X_2))$, $h((X_1,X_2)) = \sum_{x_1,x_2 \in \{0,1\}} \widetilde{eq}((X_1,X_2),(x_1,x_2)) \cdot G((x_1, x_2))$.
-
-Checking that $h$ is the zero polynomial implies with high probability that for all $x \in \{ 0,1\}^2$, $G(x) = 0$.
-
-```python
-h = sum([
-        sum([
-            G(x11=x11, x22=x22) * eqx(x11=x11, x22=x22)
-            for x22 in [0,1]])
-     for x11 in [0,1]])
-
-h
-```
-
-```text
-0
-```
-
-To check that $h = 0$, we can apply the Schwartz-Zippel lemma and evaluate $h$ at a random point $\beta := (\beta_1, \beta_2)$. 
-
-Thus, the verifier samples a random challenge $\beta := (\beta_1, \beta_2)$.
-
-```python
-beta1 = k.random_element()
-beta2 = k.random_element()
-
-(beta1, beta2)
-```
-
-```text
-(91, 30)
-```
-
-The prover computes $h((\beta_1,\beta_2))$ and sends it to the verifier. The goal of the verifier is to check that $h((\beta_1,\beta_2))$ is indeed this sum:
-
-$$
-h((\beta_1,\beta_2)) = \sum_{x_1,x_2 \in \{0,1\}} \widetilde{eq}((\beta_1,\beta_2),(x_1,x_2)) \cdot G((x_1, x_2))
-$$
-
-Equivalently, it is checking that $\sum_{x_1 \in \{0,1\}}\sum_{x_2 \in \{0,1\}} Q(x_1, x_2) = 0$ where
-
-$$
-Q(X_1, X_2) := G((X_1, X_2)) \cdot \widetilde{eq}((\beta_1, \beta_2), (X_1, X_2))
-$$
-
-```python
-Q = G * eqx(x1=beta1,x2=beta2)
-Q
-```
-
-```text
-39*x11^3*x22^3 + 17*x11^3*x22^2 - 5*x11^2*x22^3 - 4*x11^3*x22 + 5*x11^2*x22^2 - 39*x11*x22^3 + 6*x11^3 + 41*x11^2*x22 + 6*x11*x22^2 - 38*x11^2 + 41*x11*x22 + 32*x11
-```
-
-```python
-sum([ 
-    sum([ Q(x11=x1, x22=x2) for x2 in [0,1]])
-for x1 in [0,1]]) == 0
-```
-
-```text
-True
-```
-
-#### Round 1
-
-The prover $P$ sends the verifier $V$ a univariate polynomial $s_1(X_1)$ claiming to be equal to $Q_1(X_1) := \sum_{x_2 \in \{0,1\}} Q(X_1, x_2)$. That is, we keep the first variable unbound while summing up the values over the boolean hypercube. 
-
-```python
-Q1 = sum([ Q(x22=x2) for x2 in [0,1]])
-s1 = Q1
-
-s1
-```
-
-```text
--37*x11^3 - 35*x11^2 - 29*x11
-```
-
-The verifier first checks that $s_1(0) + s_1(1)$ matches the expected result, i.e. $s_1(0) + s_1(1) = 0$
-
-```python
-s1(x11=0) + s1(x11=1) == 0
-```
-
-```text
-True
-```
-
-The verifier checks $s_1 = Q_1$ by checking that $Q_1$ and $s_1$ agree at a random point $r_1$ (Schwartz-Zippel lemma)
-
-```python
-r1 = k.random_element()
-r1
-```
-
-```text
-95
-```
-
-The verifier can compute directly $s_1(r_1)$ but doesn't know what $Q_1$ is, so the check $s_1 = Q_1$ must be done recursively.
-
-#### Round 2 (final)
-
-The new claim is that $s_1(r_1) := \sum_{x_2 \in \{0,1\}} Q(r_1, x_2)$
-
-The prover sends the verifier a univariate $s_2(X_2)$ which he claims to be equal to  $Q_2(X_2) := Q(r_1, X_2)$.
-
-```python
-Q2 = Q(x11=r1)
-s2 = Q2
-
-s2
-```
-
-```text
-13*x22^3 + 7*x22^2 - 27*x22 - 28
-```
-
-The verifier first checks that $s_1(r_1)$ is indeed $s_2(0) + s_2(1)$
-
-```python
-s2(x22=0) + s2(x22=1) == s1(x11=r1)
-```
-
-```text
-True
-```
-
-The verifier sends a random challenge $r_2$ to check that $s_2(r_2) = Q_2(r_2)$.
-
-```python
-r2 = k.random_element()
-r2
-```
-
-```text
-70
-```
-
-There is no more need for recursion, since the verifier may now evaluate $Q(r_1, r_2) = Q_2(r_2)$.
-
-However, to compute $Q_2(r_2)$ the verifier must know the value of the sums
-
-$$
-\begin{aligned}
-v_i &= \sum_{y_1 \in \{0, 1 \}} \sum_{y_2 \in \{0, 1 \}} \sum_{y_3 \in \{0, 1 \}} \widetilde{M_i}((r_1, r_2), (y_1, y_2, y_3)) \cdot \widetilde{z}_2((y_1, y_2, y_3)) \\
-\end{aligned}
-$$
-
-To assist the verifier in this computation, the prover computes 
-$v_i = \sum_{y \in \{0, 1 \}^3} \widetilde{M_i}((r_1, r_2), y) \cdot \widetilde{z}_2(y)$ and sends them to the verifier.
-
-```python
-def v_generator(Mi, zi):
+def Mi_z_prod(Mi_mle, z_mle):
     return sum([
-        sum([
-            sum([
-                Mi_linear(Mi)(x11=r1, x22= r2, y11=y1,y22=y2,y33=y3) * z_linear(zi)(y11=y1,y22=y2,y33=y3)
-            for y3 in [0,1]])
-        for y2 in [0,1]])
-    for y1 in [0,1]])
+        Mi_mle(y11=b1, y22=b2, y33=b3) * z_mle(y11=b1, y22=b2, y33=b3)
+        for b1 in [0,1] for b2 in [0,1] for b3 in [0,1]
+    ])
 
-v1 = v_generator(M1, z2)
-v2 = v_generator(M2, z2)
-v3 = v_generator(M3, z2)
-
-(v1,v2,v3)
-```
-
-```text
-(37, -48, -8)
-```
-
-### Accumulating sum-checks into R₃ (LCCCS)
-
-Instead of engaging in a sum-check now, they construct $R_3 \in \mathcal{R}_{LCCCS}$, which serves as an accumulation of these inner sum-checks:
-
-$$
-R_3 = (s, C_3, (u_3, x_3, (r_1, r_2), \{v_1,v_2,v_3\}))
-$$
-
-where $C_3 = C_2$, $u_3 = 1$, $x_3 = x_2$.
-
-So, by checking $R_3$ in a future step, the verifier will verify that $v_1, v_2, v_3$ were computed correctly, thus avoiding running any inner sum-check at this step. **Folding for the win!**
-
-```python
-u3 = 1
-public_x3 = public_x2
-```
-
-## Iteration 2 (iterative case)
-
-- **Accumulated relation** $R'_1 = R_3 = (s, C_3, (u_3, x_3, (r_1, r_2), \{v_1,v_2,v_3\})) \in \mathcal{R}_{LCCCS}$
-- **Incoming relation** $R'_2 = (s, C'_2, x'_2) \in \mathcal{R}_{CCCS}$
-- **Accumulated instance** $\widetilde{z}'_1 = \widetilde{(\omega_3, x_3, u_3)}$
-- **Incoming instance** $\widetilde{z}'_2 = \widetilde{(\omega'_2, x'_2, 1)}$ where $\omega'_2 = ()$ and $x'_2 = (1,1,2,3,6,18,36)$.
-
-```python
-public_xx1 = public_x3
-zz1 = vector(k, public_xx1 + [] + [1])
-zz1
-```
-
-```text
-(0, 1, 1, 2, 3, 6, 6, 1)
+M1_mle, M2_mle, M3_mle = Mi_linear(M1), Mi_linear(M2), Mi_linear(M3)
 ```
 
 ```python
-public_xx2 = [1,1,2,3,6,18,36]
-zz2 = vector(k, public_xx2 + [] + [1])
-zz2
-```
-
-```text
-(1, 1, 2, 3, 6, 18, 36, 1)
-```
-
-### Checking R'₁ (LCCCS)
-
-The verifier wants to check that $v_i = H'_i((r_1, r_2))$, where $H'_i(x) = \sum_{y \in \{0, 1 \}^3} \widetilde{M_i}(x, y) \cdot \widetilde{z}'_1(y)$, as the prover claims.
-
-By *lemma 6* of the HyperNova paper, since $H_i$ is a multilinear polynomial in two variables, 
-
-$$
-H_i((X_1, X_2)) = \sum_{x_1 \in \{0, 1 \}} \sum_{x_2 \in \{0, 1 \}} \widetilde{eq}((X_1, X_2), (x_1, x_2)) \cdot H_i((x_1, x_2))
-$$
-
-So the prover is tasked to convince the verifier that
-
-$$
-v_i = H_i((r_1, r_2)) = \sum_{x_1 \in \{0, 1 \}} \sum_{x_2 \in \{0, 1 \}}  L_i((x_1, x_2))
-$$
-
-where
-$L_i((X_1, X_2)) = \widetilde{eq}((r_1, r_2), (X_1, X_2)) \cdot H_i((X_1, X_2))$
-
-```python
-def H_generator(Mi, zi):
-    return sum([
-        sum([
-            sum([
-                Mi_linear(Mi)(y11=y1,y22=y2,y33=y3) * z_linear(zi)(y11=y1,y22=y2,y33=y3)
-            for y3 in [0,1]])
-        for y2 in [0,1]])
-    for y1 in [0,1]])
-
-H1 = H_generator(M1, zz1)
-H2 = H_generator(M2, zz1)
-H3 = H_generator(M3, zz1)
-
-(H1, H2, H3)
-```
-
-```text
-(-3*x11*x22 + 2*x11 + 1,
- -7*x11*x22 + x11 + 5*x22 + 1,
- -11*x11*x22 + 5*x11 + 5*x22 + 1)
-```
-
-```python
-L1 = eqx(x1 = r1, x2= r2) * H1
-L2 = eqx(x1 = r1, x2= r2) * H2
-L3 = eqx(x1 = r1, x2= r2) * H3
-
-(L1, L2, L3)
-```
-
-```text
-(-33*x11^2*x22^2 - 43*x11^2*x22 + 10*x11*x22^2 - 24*x11^2 - 28*x11*x22 + 32*x11 - 37*x22 + 22,
- 24*x11^2*x22^2 - 6*x11^2*x22 + 11*x11*x22^2 - 12*x11^2 - 38*x11*x22 + 17*x22^2 + 10*x11 - 28*x22 + 22,
- -20*x11^2*x22^2 - 15*x11^2*x22 - 43*x11*x22^2 + 41*x11^2 + 29*x11*x22 + 17*x22^2 - 3*x11 - 28*x22 + 22)
-```
-
-```python
-# Sanity check
-H1(x11= r1, x22=r2) == sum([ sum([ L1(x11=x1, x22=x2) for x2 in [0,1]])for x1 in [0,1]])
-```
-
-```text
-True
-```
-
-### Batching sum-checks in R'₁ (LCCCS)
-
-Instead of engaging in three separate sum-checks, the verifier samples a random element $\gamma \in \mathbb{F}$, and the three sums $\sum_{x_1 \in \{0, 1 \}} \sum_{x_2 \in \{0, 1 \}}  L_i((x_1, x_2))$ for $i \in \{1,2,3\}$ are simultaneously checked together by using a random linear combination of $L_i$, $g_1(x) = \sum_{j \in \{1,2,3\}} \gamma^j \cdot L_j(x)$
-
-Checking that 
-
-$$
-\sum_{j \in \{1,2,3\}} \gamma^j \cdot v_j = \sum_{x_1 \in \{0, 1 \}} \sum_{x_2 \in \{0, 1 \}}  g_1((x_1, x_2))
-$$
-
-implies with high probability that
-
-$$
-v_i = \sum_{x_1 \in \{0, 1 \}} \sum_{x_2 \in \{0, 1 \}}  L_i((x_1, x_2))
-$$
-
-for each $i \in \{1,2,3\}$.
-
-```python
-gamma = k.random_element()
-gamma
-```
-
-```text
-23
-```
-
-```python
-g1 = gamma * L1 + gamma^2 * L2 + gamma^3 * L3
-g1
-```
-
-```text
--12*x11^2*x22^2 - 20*x11^2*x22 - 12*x11*x22^2 - 24*x11^2 + 9*x11*x22 - 5*x22^2 + 27*x11 - 11*x22 + 48
-```
-
-```python
-sum([ 
-    sum([ g1(x11=x1, x22=x2) for x2 in [0,1]])
-for x1 in [0,1]]) == gamma * v1 + gamma^2 * v2 + gamma^3 * v3
-```
-
-```text
-True
-```
-
-The prover thus sends the sum $\sum_{j \in \{1,2,3\}} \gamma^j \cdot v_j$ to the verifier. 
-
-Note that the verifier is delaying these checks for now. They will later be further batched with other sum-checks from $R'_2$.
-
-### Checking R'₂ (CCCS)
-
-As we did for $R_2$, the verifier aims to check that $0 = G'(X), X \in \{ 0,1\}^2$, where
-
-$$
-\begin{aligned}
-G'((X_1, X_2)) := & \sum_{y \in \{0, 1 \}^3} \widetilde{M_1}((X_1, X_2), y) \cdot \widetilde{z}'_2(y) \cdot \sum_{y \in \{0, 1 \}^{3}} \widetilde{M_2}((X_1, X_2), y) \cdot \widetilde{z}'_2(y) \\  - & (\sum_{y \in \{0, 1 \}^{3}} \widetilde{M_3}((X_1, X_2), y) \cdot \widetilde{z}'_2(y)) = 0
-\end{aligned}
-$$
-
-$\widetilde{z}'_2 = \widetilde{(\omega'_2, x'_2, 1)}$ where $\omega'_2 = ()$ and $x'_2 = (1,1,2,3,6,18,36)$
-
-This is equivalent to checking that $\sum_{x_1 \in \{0,1\}}\sum_{x_2 \in \{0,1\}} Q'(x_1, x_2) = 0$ where
-
-$Q'(X_1, X_2) := G'((X_1, X_2)) \cdot \widetilde{eq}((\beta'_1, \beta'_2), (X_1, X_2))$, since
-
-$\sum_{x_1 \in \{0,1\}}\sum_{x_2 \in \{0,1\}} G'((x_1, x_2)) \cdot \widetilde{eq}((X_1, X_2), (x_1, x_2))$ is a multilinear polynomial, thus uniquely determined, so it is equal to zero. Thus we apply the Schwartz-Zippel lemma by randomly evaluating it at $(\beta'_1, \beta'_2)$.
-
-```python
-GG = Mi_z_prod(M1, zz2) * Mi_z_prod(M2, zz2) - Mi_z_prod(M3, zz2)
-GG
-```
-
-```text
-19*x11^2*x22^2 + 9*x11^2*x22 - x11*x22^2 + 8*x11^2 - 27*x11*x22 - 8*x11
-```
-
-The verifier samples a random challenge $\beta' := (\beta'_1, \beta'_2)$.
-
-```python
-beta11 = k.random_element()
-beta22 = k.random_element()
-
-(beta11, beta22)
-```
-
-```text
-(26, 39)
-```
-
-```python
-QQ = GG * eqx(x1=beta11,x2=beta22)
-QQ
-```
-
-```text
--26*x11^3*x22^3 + 36*x11^3*x22^2 - x11^2*x22^3 + 36*x11^3*x22 - 43*x11^2*x22^2 + 6*x11*x22^3 + 50*x11^3 + 21*x11^2*x22 + 20*x11*x22^2 - 25*x11^2 - 49*x11*x22 - 25*x11
-```
-
-### Batching sum-checks in R'₁ (LCCCS) and R'₂ (CCCS)
-
-We now batch:
-- The *remaining batched check* on $R'_1$, $g_1(x) = \sum_{j \in \{1,2,3\}} \gamma^j \cdot L_j(x)$
-- The *new check* $G'(x) = 0$
-
-Using a random linear combination $g(x) = g_1(x) + \gamma^4 Q'(x)$.
-
-As expected, proving the new sum:
-
-$$
-\sum_{j \in \{1,2,3\}} \gamma^j \cdot v_j + \gamma^4 \cdot 0 = \sum_{x_1 \in \{0, 1 \}} \sum_{x_2 \in \{0, 1 \}}  g((x_1, x_2))
-$$
-
-will in turn prove with high probability the batched checks.
-
-```python
-g = g1 + gamma^4 * QQ
-g
-```
-
-```text
--28*x11^3*x22^3 + 31*x11^3*x22^2 + 30*x11^2*x22^3 + 31*x11^3*x22 - 35*x11^2*x22^2 + 22*x11*x22^3 + 15*x11^3 - 44*x11^2*x22 - 6*x11*x22^2 + 19*x11^2 - 36*x11*x22 - 5*x22^2 - 31*x11 - 11*x22 + 48
-```
-
-$$
-v = \sum_{j \in \{1,2,3\}} \gamma^j \cdot v_j + \gamma^4 \cdot 0
-$$
-
-```python
-v = (gamma^1 * v1 + gamma^2 * v2 + gamma^3 * v3) + gamma^4 * 0
-v
-```
-
-```text
-30
-```
-
-```python
-sum([ 
-    sum([ g(x11=x1, x22=x2) for x2 in [0,1]])
-for x1 in [0,1]]) == v
-```
-
-```text
-True
-```
-
-#### Round 1
-Prover sends $s'_1$ claiming to be $g'_1$
-
-$$
-g'_1(X_1) := \sum_{x_2 \in \{0,1\}} g(X_1, x_2)
-$$
-
-```python
-gg1 = sum([ g(x22=x2) for x2 in [0,1]])
-ss1 = gg1
-
-ss1
-```
-
-```text
--37*x11^3 - 11*x11^2 + 19*x11 - 21
-```
-
-The verifier first checks that $s'_1(0) + s'_1(1)$ matches the expected result, i.e. $s'_1(0) + s'_1(1) = v$
-
-```python
-ss1(x11=0) + ss1(x11=1) == v
-```
-
-```text
-True
-```
-
-The verifier checks $s'_1 = g'_1$ by checking that $g'_1$ and $s'_1$ agree at a random point $r'_1$ (Schwartz-Zippel lemma)
-
-```python
-rr1 = k.random_element()
-rr1
-```
-
-```text
-64
-```
-
-The verifier can compute directly $s'_1(r'_1)$ but doesn't know what $g'_1$ is, so the check $s'_1 = g'_1$ must be done recursively.
-
-#### Round 2 (final)
-
-The new claim is that $s'_1(r'_1) := \sum_{x_2 \in \{0,1\}} g(r'_1, x_2)$
-
-The prover sends the verifier a univariate $s'_2(X_2)$ which he claims to be equal to  $g'_2(X_2) := g(r'_1, X_2)$.
-
-```python
-gg2 = g(x11=rr1)
-ss2 = gg2
-
-ss2
-```
-
-```text
--x22^3 - 22*x22^2 - 28*x22 - 36
-```
-
-The verifier first checks that $s'_1(r'_1)$ is indeed $s'_2(0) + s'_2(1)$
-
-```python
-ss2(x22=0) + ss2(x22=1) == ss1(x11=rr1)
-```
-
-```text
-True
-```
-
-The verifier sends a random challenge $r'_2$ to check that $s'_2(r'_2) = g'_2(r'_2)$.
-
-```python
-rr2 = k.random_element()
-rr2
-```
-
-```text
-67
-```
-
-There is no more need for recursion, since the verifier may now evaluate $g(r'_1, r'_2) = g'_2(r'_2)$.
-
-However, to compute $g'_2(r'_2)$ the verifier must know the value of the sums
-
-$$
-\sigma_i = \sum_{y \in \{0, 1 \}^3} \widetilde{M_i}((r'_1, r'_2), y) \cdot \widetilde{z}'_1(y)
-$$
-
-$$
-\theta_i = \sum_{y \in \{0, 1 \}^3} \widetilde{M_i}((r'_1, r'_2), y) \cdot \widetilde{z}'_2(y)
-$$
-
-for $i \in \{1,2,3\}$, since
-
-$$
-\begin{aligned}
-s'_2(r'_2) &= g'_2(r'_2) \\ 
-&= g((r'_1, r'_2)) \\
-&= g_1((r'_1, r'_2)) + \gamma^4 Q'((r'_1, r'_2)) \\
-&= \sum_{j \in \{1,2,3\}} \gamma^j \cdot L_j((r'_1, r'_2)) + \gamma^4 G'((r'_1, r'_2)) \cdot \widetilde{eq}((\beta'_1, \beta'_2), (r'_1, r'_2)) \\
-&= \sum_{j \in \{1,2,3\}} \gamma^j \cdot \widetilde{eq}((r_1, r_2), (r'_1, r'_2)) \cdot H_j((r'_1, r'_2)) \\ 
-&+ \gamma^4 \cdot \Bigl(\Bigl(\sum_{y \in \{0, 1 \}^3} \widetilde{M_1}((r'_1, r'_2), y) \cdot \widetilde{z}'_2(y)\Bigr) \cdot \Bigl(\sum_{y \in \{0, 1 \}^{3}} \widetilde{M_2}((r'_1, r'_2), y) \cdot \widetilde{z}'_2(y)\Bigr) \\
-&\quad\quad - \sum_{y \in \{0, 1 \}^{3}} \widetilde{M_3}((r'_1, r'_2), y) \cdot \widetilde{z}'_2(y)\Bigr) \cdot \widetilde{eq}((\beta'_1, \beta'_2), (r'_1, r'_2)) \\
-&= (\gamma \cdot \sigma_1 + \gamma^2 \cdot \sigma_2 + \gamma^3 \cdot \sigma_3) \cdot \widetilde{eq}((r_1, r_2), (r'_1, r'_2)) \\
-&+ \gamma^4 \cdot (\theta_1 \cdot \theta_2 - \theta_3) \cdot \widetilde{eq}((\beta'_1, \beta'_2), (r'_1, r'_2))
-\end{aligned}
-$$
-
-To assist the verifier, the prover sends $\sigma_i$ and $\theta_i$.
-
-```python
-def v_generator(Mi, zi):
-    return sum([
-        sum([
-            sum([
-                Mi_linear(Mi)(x11=rr1, x22= rr2, y11=y1,y22=y2,y33=y3) * z_linear(zi)(y11=y1,y22=y2,y33=y3)
-            for y3 in [0,1]])
-        for y2 in [0,1]])
-    for y1 in [0,1]])
-
-sigma1 = v_generator(M1, zz1)
-sigma2 = v_generator(M2, zz1)
-sigma3 = v_generator(M3, zz1)
-
-theta1 = v_generator(M1, zz2)
-theta2 = v_generator(M2, zz2)
-theta3 = v_generator(M3, zz2)
-
-(sigma1, sigma2, sigma3), (theta1, theta2, theta3)
-```
-
-```text
-((-9, -23, 49), (-18, 45, 3))
-```
-
-```python
-g(x11=rr1, x22=rr2) == (gamma * sigma1 + gamma^2 * sigma2 + gamma^3 * sigma3) * eqx(x1=r1, x2=r2, x11=rr1, x22=rr2) + gamma^4 * (theta1 * theta2 - theta3) * eqx(x1=beta11, x2=beta22, x11=rr1, x22=rr2)
-```
-
-```text
-True
-```
-
-To avoid doing many sum-checks, the verifier samples a random challenge $\rho$ and reduces the task to checking
-
-$$
-\sigma_i + \rho \cdot \theta_i = \sum_{y \in \{0,1\}^3} \widetilde{M_i}((r'_1, r'_2), y) \cdot (\widetilde{z}'_1(y) + \rho \cdot \widetilde{z}'_2(y))
-$$
-
-```python
-rho = k.random_element()
-rho
-```
-
-```text
-45
-```
-
-### Accumulating sum-checks into R'₃ (LCCCS)
-
-Instead of engaging in a sum-check now, we construct $R'_3 \in \mathcal{R}_{LCCCS}$, which serves as an accumulation of all the remaining inner sum-checks:
-
-$$
-R'_3 = (s, C'_3, (u'_3, x'_3, (r'_1, r'_2), \{v'_1,v'_2,v'_3\}))
-$$
-
-where
-- $C'_3 = C'_1 + \rho \cdot C'_2$
-- $u'_3 = 1 + \rho \cdot 1$
-- $x'_3 = x'_1 + \rho \cdot x'_2$
-- $v'_i = \sigma_i + \rho \cdot \theta_i$
-
-Checking the $R'_3$ relation is equivalent to checking
-
-$$
-v'_i = \sum_{y \in \{0,1\}^3} \widetilde{M_i}((r'_1, r'_2), y) \cdot (\widetilde{z}'_1(y) + \rho \cdot \widetilde{z}'_2(y))
-$$
-
-for all $i \in \{1,2,3\}$.
-
-```python
-u3 = 1 + rho
-public_xx3 = vector(k, public_xx1) + rho * vector(k, public_xx2)
-vv1 = sigma1 + rho * theta1
-vv2 = sigma2 + rho * theta2
-vv3 = sigma3 + rho * theta3
-```
-
-## Verifying the folded instance
-
-> Note that until now, the prover and verifier have only been engaging in outer sum-checks, but haven't engaged in any inner sum-check yet; they have been delaying or accumulating them.
-
-We are left with a linearised CCCS relation $R'_3$. Since our goal was only to compute two iterations, we can finally compute the sum-check on this instance. Had we wanted to run more iterations, we would accumulate these sum-checks further.
-
-$$
-v'_i = \sum_{y \in \{0,1\}^3} \widetilde{M_i}((r'_1, r'_2), y) \cdot (\widetilde{z}'_1(y) + \rho \cdot \widetilde{z}'_2(y))
-$$
-
-where $v'_i = \sigma_i + \rho \cdot \theta_i$
-
-Note that checking $v'_i$ implies checking both $\sigma_i$ and $\theta_i$ with high probability.
-
-By batching all $v'_i$ with a random linear combination, checking 
-
-$$
-\begin{aligned}
-v'_1 + \alpha v'_2 + \alpha^2 v'_3 &= \sum_{y \in \{0,1\}^3} \widetilde{M_1}((r'_1, r'_2), y) \cdot (\widetilde{z}'_1(y) + \rho \cdot \widetilde{z}'_2(y)) \\
-&+ \alpha \cdot \sum_{y \in \{0,1\}^3} \widetilde{M_2}((r'_1, r'_2), y) \cdot (\widetilde{z}'_1(y) + \rho \cdot \widetilde{z}'_2(y)) \\
-&+ \alpha^2 \cdot \sum_{y \in \{0,1\}^3} \widetilde{M_3}((r'_1, r'_2), y) \cdot (\widetilde{z}'_1(y) + \rho \cdot \widetilde{z}'_2(y)) \\
-\end{aligned}
-$$
-
-implies with high probability that 
-
-$$
-v'_i = \sum_{y \in \{0,1\}^3} \widetilde{M_i}((r'_1, r'_2), y) \cdot (\widetilde{z}'_1(y) + \rho \cdot \widetilde{z}'_2(y))
-$$
-
-which in turn implies that $\sigma_i$ and $\theta_i$ for $i \in \{1,2,3\}$ are computed correctly as the prover previously claimed.
-
-### Batching sum-checks from R'₃ (LCCCS)
-
-The verifier samples $\alpha \in \mathbb{F}$ randomly to check
-
-$$
-\begin{aligned}
-v' &= \sum_{y \in \{0,1\}^3} \widetilde{M_1}((r'_1, r'_2), y) \cdot (\widetilde{z}'_1(y) + \rho \cdot \widetilde{z}'_2(y)) \\
-&+ \alpha \cdot \sum_{y \in \{0,1\}^3} \widetilde{M_2}((r'_1, r'_2), y) \cdot (\widetilde{z}'_1(y) + \rho \cdot \widetilde{z}'_2(y)) \\
-&+ \alpha^2 \cdot \sum_{y \in \{0,1\}^3} \widetilde{M_3}((r'_1, r'_2), y) \cdot (\widetilde{z}'_1(y) + \rho \cdot \widetilde{z}'_2(y)) \\
-&= \sum_{y \in \{0,1\}^3} (\widetilde{z}'_1(y) + \rho \cdot \widetilde{z}'_2(y)) \cdot (\widetilde{M_1}((r'_1, r'_2), y) \\
-& \quad \quad \quad \quad + \alpha \cdot \widetilde{M_2}((r'_1, r'_2), y) + \alpha^2 \cdot \widetilde{M_3}((r'_1, r'_2), y))
-\end{aligned}
-$$
-
-```python
-alpha = k.random_element()
-alpha
-```
-
-```text
-81
-```
-
-```python
-vv = sum([
-        sum([
-            sum([
-                Mi_linear(M1)(x11=rr1, x22= rr2, y11=y1,y22=y2,y33=y3) * (z_linear(zz1)(y11=y1,y22=y2,y33=y3) + rho * z_linear(zz2)(y11=y1,y22=y2,y33=y3)) +
-                alpha * Mi_linear(M2)(x11=rr1, x22= rr2, y11=y1,y22=y2,y33=y3) * (z_linear(zz1)(y11=y1,y22=y2,y33=y3) + rho * z_linear(zz2)(y11=y1,y22=y2,y33=y3)) +
-                alpha^2 * Mi_linear(M3)(x11=rr1, x22= rr2, y11=y1,y22=y2,y33=y3) * (z_linear(zz1)(y11=y1,y22=y2,y33=y3) + rho * z_linear(zz2)(y11=y1,y22=y2,y33=y3))
-            for y3 in [0,1]])
-        for y2 in [0,1]])
-    for y1 in [0,1]])
-
-vv
-```
-
-```text
-17
-```
-
-#### Round 1
-
-$$
-\begin{aligned}
-v'_{11} &= \sum_{y_2 \in \{0,1\}} \sum_{y_3 \in \{0,1\}} \widetilde{M_1}((r'_1, r'_2), (Y_1, y_2, y_3)) \cdot (\widetilde{z}'_1((Y_1, y_2, y_3)) + \rho \cdot \widetilde{z}'_2((Y_1, y_2, y_3))) \\
-&+ \alpha \cdot \sum_{y_2 \in \{0,1\}} \sum_{y_3 \in \{0,1\}} \widetilde{M_2}((r'_1, r'_2), (Y_1, y_2, y_3)) \cdot (\widetilde{z}'_1((Y_1, y_2, y_3)) + \rho \cdot \widetilde{z}'_2((Y_1, y_2, y_3))) \\
-&+ \alpha^2 \cdot \sum_{y_2 \in \{0,1\}} \sum_{y_3 \in \{0,1\}} \widetilde{M_3}((r'_1, r'_2), (Y_1, y_2, y_3)) \cdot (\widetilde{z}'_1((Y_1, y_2, y_3)) + \rho \cdot \widetilde{z}'_2((Y_1, y_2, y_3)))
-\end{aligned}
-$$
-
-Prover sends $q_1$ claiming to be equal to $v'_{11}$
-
-```python
-vv11 = sum([
-        sum([
-            Mi_linear(M1)(x11=rr1, x22= rr2, y22=y2,y33=y3) * (z_linear(zz1)(y22=y2,y33=y3) + rho * z_linear(zz2)(y22=y2,y33=y3)) +
-                alpha * Mi_linear(M2)(x11=rr1, x22= rr2, y22=y2,y33=y3) * (z_linear(zz1)(y22=y2,y33=y3) + rho * z_linear(zz2)(y22=y2,y33=y3)) +
-                alpha^2 * Mi_linear(M3)(x11=rr1, x22= rr2, y22=y2,y33=y3) * (z_linear(zz1)(y22=y2,y33=y3) + rho * z_linear(zz2)(y22=y2,y33=y3))
-        for y3 in [0,1]])
-    for y2 in [0,1]])
-q1 = vv11
-
-q1
-```
-
-```text
-32*y11^2 - 28*y11 - 44
-```
-
-Verifier checks that $q_1(0) + q_1(1) = v'$
-
-```python
-q1(y11=0) + q1(y11=1) == vv
-```
-
-```text
-True
-```
-
-Verifier computes a random element $r''_1$ to check that $q_1$ is actually $v'_{11}$
-
-```python
-rrr1 = k.random_element()
-rrr1
-```
-
-```text
-77
-```
-
-#### Round 2
-
-$$
-\begin{aligned}
-v'_{12} &= \sum_{y_3 \in \{0,1\}} \widetilde{M_1}((r'_1, r'_2), (r''_1, Y_2, y_3)) \cdot (\widetilde{z}'_1((r''_1, Y_2, y_3)) + \rho \cdot \widetilde{z}'_2((r''_1, Y_2, y_3))) \\
-&+ \alpha \cdot \sum_{y_3 \in \{0,1\}} \widetilde{M_2}((r'_1, r'_2), (r''_1, Y_2, y_3)) \cdot (\widetilde{z}'_1((r''_1, Y_2, y_3)) + \rho \cdot \widetilde{z}'_2((r''_1, Y_2, y_3))) \\
-&+ \alpha^2 \cdot \sum_{y_3 \in \{0,1\}} \widetilde{M_3}((r'_1, r'_2), (r''_1, Y_2, y_3)) \cdot (\widetilde{z}'_1((r''_1, Y_2, y_3)) + \rho \cdot \widetilde{z}'_2((r''_1, Y_2, y_3)))
-\end{aligned}
-$$
-
-Prover sends $q_2$ claiming to be equal to $v'_{12}$
-
-```python
-vv12 = sum([
-        Mi_linear(M1)(x11=rr1, x22= rr2, y11=rrr1,y33=y3) * (z_linear(zz1)(y11=rrr1,y33=y3) + rho * z_linear(zz2)(y11=rrr1,y33=y3)) + 
-        alpha * Mi_linear(M2)(x11=rr1, x22= rr2, y11=rrr1,y33=y3) * (z_linear(zz1)(y11=rrr1,y33=y3) + rho * z_linear(zz2)(y11=rrr1,y33=y3)) +
-        alpha^2 * Mi_linear(M3)(x11=rr1, x22= rr2, y11=rrr1,y33=y3) * (z_linear(zz1)(y11=rrr1,y33=y3) + rho * z_linear(zz2)(y11=rrr1,y33=y3))
-    for y3 in [0,1]])
-q2 = vv12
-
-q2
-```
-
-```text
--6*y22^2 - 12*y22 + 45
-```
-
-Verifier checks that $q_2(0) + q_2(1) = q_1(r''_1)$
-
-```python
-# Verifier checks 
-q2(y22=0) + q2(y22=1) == q1(y11=rrr1)
-```
-
-```text
-True
-```
-
-Verifier computes a random element $r''_2$ to check that $q_2$ is actually $v'_{12}$
-
-```python
-rrr2 = k.random_element()
-rrr2
-```
-
-```text
-5
-```
-
-#### Round 3
-$$
-\begin{aligned}
-v'_{13}(Y_3) &= \bigl(\widetilde{M_1}((r'_1, r'_2), (r''_1, r''_2, Y_3)) + \alpha \cdot \widetilde{M_2}((r'_1, r'_2), (r''_1, r''_2, Y_3)) \\
-&\quad + \alpha^2 \cdot \widetilde{M_3}((r'_1, r'_2), (r''_1, r''_2, Y_3))\bigr) \cdot \bigl(\widetilde{z}'_1((r''_1, r''_2, Y_3)) + \rho \cdot \widetilde{z}'_2((r''_1, r''_2, Y_3))\bigr)
-\end{aligned}
-$$
-
-Prover sends $q_3$ claiming to be equal to $v'_{13}$
-
-```python
-vv13 = Mi_linear(M1)(x11=rr1, x22= rr2, y11=rrr1,y22=rrr2) * (z_linear(zz1)(y11=rrr1,y22=rrr2) + rho * z_linear(zz2)(y11=rrr1,y22=rrr2)) + alpha * Mi_linear(M2)(x11=rr1, x22= rr2, y11=rrr1,y22=rrr2) * (z_linear(zz1)(y11=rrr1,y22=rrr2) + rho * z_linear(zz2)(y11=rrr1,y22=rrr2)) + alpha^2 * Mi_linear(M3)(x11=rr1, x22= rr2, y11=rrr1,y22=rrr2) * (z_linear(zz1)(y11=rrr1,y22=rrr2) + rho * z_linear(zz2)(y11=rrr1,y22=rrr2))
-q3 = vv13
-
-q3
-```
-
-```text
--35*y33^2 + 19*y33 - 24
-```
-
-Verifier checks that $q_3(0) + q_3(1) = q_2(r''_2)$
-
-```python
-q3(y33=0) + q3(y33=1) == q2(y22=rrr2)
-```
-
-```text
-True
-```
-
-Verifier computes a random element $r''_3$ to check that $q_3$ is actually $v'_{13}$
-
-```python
-rrr3 = k.random_element()
-rrr3
-```
-
-```text
-30
-```
-
-The verifier can compute now on his own
-
-$$
-\begin{aligned}
-&\widetilde{M_1}((r'_1, r'_2), (r''_1, r''_2, r''_3)) \cdot (\widetilde{z}'_1((r''_1, r''_2, r''_3)) + \rho \cdot \widetilde{z}'_2((r''_1, r''_2, r''_3))) \\
-&+ \alpha \cdot \widetilde{M_2}((r'_1, r'_2), (r''_1, r''_2, r''_3)) \cdot (\widetilde{z}'_1((r''_1, r''_2, r''_3)) + \rho \cdot \widetilde{z}'_2((r''_1, r''_2, r''_3))) \\
-&+ \alpha^2 \cdot \widetilde{M_3}((r'_1, r'_2), (r''_1, r''_2, r''_3)) \cdot (\widetilde{z}'_1((r''_1, r''_2, r''_3)) + \rho \cdot \widetilde{z}'_2((r''_1, r''_2, r''_3))) \\
-&= (\widetilde{M_1}((r'_1, r'_2), (r''_1, r''_2, r''_3)) + \alpha \cdot \widetilde{M_2}((r'_1, r'_2), (r''_1, r''_2, r''_3)) \\
-&+ \alpha^2 \cdot \widetilde{M_3}((r'_1, r'_2), (r''_1, r''_2, r''_3))) \cdot (\widetilde{z}'_1((r''_1, r''_2, r''_3)) + \rho \cdot \widetilde{z}'_2((r''_1, r''_2, r''_3)))
-\end{aligned}
-$$
-
-and check that $q_3(r''_3)$ is indeed that random linear combination.
-
-```python
-c1 = Mi_linear(M1)(x11=rr1, x22= rr2, y11=rrr1,y22=rrr2, y33=rrr3) * (z_linear(zz1)(y11=rrr1,y22=rrr2, y33=rrr3) + rho * z_linear(zz2)(y11=rrr1,y22=rrr2, y33=rrr3)) + alpha * Mi_linear(M2)(x11=rr1, x22= rr2, y11=rrr1,y22=rrr2, y33=rrr3) * (z_linear(zz1)(y11=rrr1,y22=rrr2, y33=rrr3) + rho * z_linear(zz2)(y11=rrr1,y22=rrr2, y33=rrr3)) + alpha^2 * Mi_linear(M3)(x11=rr1, x22= rr2, y11=rrr1,y22=rrr2, y33=rrr3) * (z_linear(zz1)(y11=rrr1,y22=rrr2, y33=rrr3) + rho * z_linear(zz2)(y11=rrr1,y22=rrr2, y33=rrr3))
-
-c1 == q3(y33=rrr3)
-```
-
-```text
-True
-```
-
-## Commitments by Hand
-
-Notice one shortcut we took in the final check above: we evaluated $\widetilde{z}'_1(r'') + \rho \cdot \widetilde{z}'_2(r'')$ directly because our toy Fibonacci vectors put every entry into the public input (`private_w = []`).
-
-In a real HyperNova instance, the witness $\omega$ is private (and potentially huge): the verifier only holds the commitments $C'_1$ and $C'_2$, never $\omega'_1$ or $\omega'_2$. The whole point of carrying $C$ inside $\mathcal{R}_{LCCCS}$ and $\mathcal{R}_{CCCS}$ is that the verifier can:
-
-1. **Fold commitments cheaply** at every iteration via $C'_3 = C'_1 + \rho \cdot C'_2$, with zero polynomial openings during folding.
-2. **Open the single folded commitment $C'_3$ once** at the very end, at the single point produced by the final inner sum-check.
-
-Let us write out every step by hand over our exact $\mathbb{F}_{101}$ example.
-
-### Splitting the witness from public inputs
-
-In HyperNova, a vector $z \in \mathbb{F}^n$ is split into two equal halves of length $n/2$: the private witness $\omega \in \mathbb{F}^{n/2}$ (indices with top bit $y_3 = 0$, i.e. columns $0, 1, 2, 3$) and the public vector $\mathrm{io} \in \mathbb{F}^{n/2}$ (indices with top bit $y_3 = 1$, i.e. columns $4, 5, 6, 7$, holding the public inputs and relaxation scalar $u$).
-
-Because $\widetilde{eq}((y_1, y_2, y_3), (Y_1, Y_2, Y_3)) = \widetilde{eq}_2((y_1, y_2), (Y_1, Y_2)) \cdot ((1 - y_3)(1 - Y_3) + y_3 Y_3)$, the multilinear extension splits cleanly on $Y_3$:
-
-$$
-\widetilde{z}(Y_1, Y_2, Y_3) = (1 - Y_3) \cdot \widetilde{\omega}(Y_1, Y_2) + Y_3 \cdot \widetilde{\mathrm{io}}(Y_1, Y_2)
-$$
-
-Let us treat the first four entries of `zz1` and `zz2` (namely $x_2, x_1, x, y_2$) as private witnesses $\omega'_1, \omega'_2$, and the last four entries ($y_1, y, t, u$) as the public halves $\mathrm{io}'_1, \mathrm{io}'_2$.
-
-```python
-w1, io1 = vector(k, zz1[:4]), vector(k, zz1[4:])
-w2, io2 = vector(k, zz2[:4]), vector(k, zz2[4:])
-
-# Folded witness (known only to the prover) and folded public half (known to both)
-w3  = w1  + rho * w2
-io3 = io1 + rho * io2
-
-(w3, io3)
-```
-
-```text
-((45, 46, 91, 36), (71, 8, 10, 46))
-```
-
-By linearity of multilinear extensions, at our final inner sum-check point $r'' = (r''_1, r''_2, r''_3) = (77, 5, 30)$,
-
-$$
-\widetilde{z}'_1(r'') + \rho \cdot \widetilde{z}'_2(r'') = \widetilde{z}'_3(r'') = (1 - r''_3) \cdot \widetilde{\omega}'_3(r''_1, r''_2) + r''_3 \cdot \widetilde{\mathrm{io}}'_3(r''_1, r''_2).
-$$
-
-The verifier already knows $\mathrm{io}'_3$ and can evaluate $\widetilde{\mathrm{io}}'_3(r''_1, r''_2)$ directly. All the prover needs to prove is the single scalar
-
-$$
-e := \widetilde{\omega}'_3(r''_1, r''_2)
-$$
-
-against the folded commitment $C'_3$.
-
-### Folding additively homomorphic commitments
-
-We need a commitment scheme whose scalar field is our exact $\mathbb{F}_{101}$ and which is **additively homomorphic**:
-
-$$
-\mathsf{Commit}(\omega'_1) + \rho \cdot \mathsf{Commit}(\omega'_2) = \mathsf{Commit}(\omega'_1 + \rho \cdot \omega'_2).
-$$
-
-Consider the elliptic curve $E(\mathbb{F}_{89}) : y^2 = x^3 + x + 9$. Its group order is **exactly $101$** (prime), so every non-identity point generates $E(\mathbb{F}_{89})$ and scalar multiplication by elements of $\mathbb{F}_{101}$ is well-defined.
-
-We pick four public generators $G = (G_0, G_1, G_2, G_3) \in E(\mathbb{F}_{89})^4$ (one per entry of $\omega \in \mathbb{F}_{101}^4$) and define the Pedersen vector commitment:
-
-$$
-C(\omega) := \langle \omega, G \rangle = \sum_{j=0}^{3} \omega_j \cdot G_j \in E(\mathbb{F}_{89}).
-$$
-
-```python
+# Elliptic curve of exact prime order 101 matching our scalar field GF(101)
 E = EllipticCurve(GF(89), [1, 9])
-E.order()
-```
-
-```text
-101
-```
-
-```python
-# Four public generators of E(GF(89)) with distinct x-coordinates
-G = [E(0, 3), E(1, 10), E(3, 22), E(5, 36)]
+G_pts = [E(0, 3), E(1, 10), E(3, 22), E(5, 36)]
 
 def msm(scalars, bases):
     return sum(Integer(s) * B for s, B in zip(scalars, bases))
 
-C1 = msm(w1, G)
-C2 = msm(w2, G)
-(C1, C2)
+# Two Fibonacci iterations split into private witness w (y3=0) and public io (y3=1, ending in u=1)
+w1, io1 = vector(k, [0, 1, 1, 2]), vector(k, [3, 6, 6, 1])
+w2, io2 = vector(k, [1, 1, 2, 3]), vector(k, [6, 18, 36, 1])
+z1 = vector(k, list(w1) + list(io1))
+z2 = vector(k, list(w2) + list(io2))
+z1_mle, z2_mle = z_linear(z1), z_linear(z2)
+
+# Prover commits to each private witness
+C1, C2 = msm(w1, G_pts), msm(w2, G_pts)
+(E.order(), C1, C2)
 ```
 
 ```text
-((73 : 13 : 1), (32 : 71 : 1))
+(101, (73 : 13 : 1), (32 : 71 : 1))
 ```
 
-During Iteration 2, the verifier never asks the prover to open $C'_1$ or $C'_2$. Instead, after sampling $\rho = 45$, the verifier folds the commitments directly:
+## Iteration 1 (Base Case: CCCS to LCCCS)
+
+In the first iteration, the accumulator is empty ($R_{\text{acc}}^{(0)} = \bot$), so we only process the incoming CCCS instance $R^{(1)} = (C^{(1)}, \mathrm{io}^{(1)})$ with witness $\omega^{(1)}$.
+
+Just as in Part 1, writing $H_i(X) := \sum_{y \in \{0,1\}^3} \widetilde{M}_i(X, y)\widetilde{z}^{(1)}(y)$ for each $i \in \{1, 2, 3\}$, the CCS constraint is $G^{(1)}(x) = 0$ for all $x \in \{0,1\}^2$, where
+
+$$
+G^{(1)}(X) := H_1(X) \cdot H_2(X) - H_3(X).
+$$
+
+The verifier samples $\beta^{(1)} = (91, 30)$ (pinned here so the walkthrough stays reproducible; in interactive mode you can change any challenge and re-run) and runs the 2-round outer sum-check on $Q^{(1)}(X) := G^{(1)}(X) \cdot \widetilde{eq}(\beta^{(1)}, X)$ (individual degree $\le 3$).
 
 ```python
-C3_folded = C1 + Integer(rho) * C2
-C3_direct = msm(w3, G)
+# Prover builds G^(1) and Q^(1); Verifier samples beta^(1) = (91, 30)
+H1, H2, H3 = Mi_z_prod(M1_mle, z1_mle), Mi_z_prod(M2_mle, z1_mle), Mi_z_prod(M3_mle, z1_mle)
+G_poly1 = H1 * H2 - H3
 
-(C3_folded, C3_folded == C3_direct)
+beta1 = (k(91), k(30))
+Q_poly1 = G_poly1 * eqx(x1=beta1[0], x2=beta1[1])
+
+# Round 1: Prover sends s1(X1); Verifier checks sum == 0, deg <= 3, samples r1_1 = 95
+s1 = sum([Q_poly1(x22=a2) for a2 in [0,1]])
+r1 = (k(95), k(70))
+r1_ok = (s1(x11=0) + s1(x11=1) == 0 and s1.degree(x11) <= 3)
+
+# Round 2: Prover sends s2(X2); Verifier checks sum == s1(95), deg <= 3, samples r1_2 = 70
+s2 = Q_poly1(x11=r1[0])
+r2_ok = (s2(x22=0) + s2(x22=1) == s1(x11=r1[0]) and s2.degree(x22) <= 3)
+
+(s1, s2, r1_ok, r2_ok)
 ```
 
 ```text
-((35 : 33 : 1), True)
+(-37*x11^3 - 35*x11^2 - 29*x11, 13*x22^3 + 7*x22^2 - 27*x22 - 28, True, True)
 ```
 
-That single group operation $C'_3 = C'_1 + \rho \cdot C'_2$ is the entire commitment work per folding step.
-
-### Opening C'₃ once via an Inner Product Argument (IPA)
-
-At the end of Round 3 of the final inner sum-check, the prover claims $e = \widetilde{\omega}'_3(r''_1, r''_2)$. Notice that evaluating a multilinear polynomial at $(r''_1, r''_2) = (77, 5)$ is just an inner product with the public Lagrange-basis vector $q \in \mathbb{F}_{101}^4$:
+At the end of Round 2, the verifier must check $s_2(r^{(1)}_2) = \widetilde{eq}(\beta^{(1)}, r^{(1)}) \cdot G^{(1)}(r^{(1)})$. The prover sends the three claimed scalar values
 
 $$
-q_{y_1 + 2 y_2} := \widetilde{eq}_2((y_1, y_2), (r''_1, r''_2)) \quad \text{for } y_1, y_2 \in \{0, 1\},
+v_i := H_i(r^{(1)}) = \sum_{y \in \{0,1\}^3} \widetilde{M}_i(r^{(1)}, y) \cdot \widetilde{z}^{(1)}(y) \qquad (i \in \{1, 2, 3\}),
 $$
 
-so
+and the verifier checks the outer sum-check equation using $(v_1, v_2, v_3)$:
 
 $$
-\widetilde{\omega}'_3(r''_1, r''_2) = \sum_{y_1, y_2 \in \{0, 1\}} \omega'_{3, y_1 + 2 y_2} \cdot q_{y_1 + 2 y_2} = \langle \omega'_3, q \rangle.
+s_2(r^{(1)}_2) \stackrel{?}{=} \widetilde{eq}(\beta^{(1)}, r^{(1)}) \cdot (v_1 \cdot v_2 - v_3).
 $$
 
 ```python
+# Prover sends claimed evaluations (v1, v2, v3) at r^(1) = (95, 70)
+v1 = H1(x11=r1[0], x22=r1[1])
+v2 = H2(x11=r1[0], x22=r1[1])
+v3 = H3(x11=r1[0], x22=r1[1])
+
+# Verifier checks outer sum-check against s2(70)
+outer1_ok = (s2(x22=r1[1]) == (v1 * v2 - v3) * eqx(x1=beta1[0], x2=beta1[1], x11=r1[0], x22=r1[1]))
+((v1, v2, v3), outer1_ok)
+```
+
+```text
+((37, -48, -8), True)
+```
+
+Here is where HyperNova diverges from SuperSpartan: **we stop here.** Instead of running a 3-round inner sum-check to verify $(v_1, v_2, v_3)$, we package those unverified claims into our first accumulated LCCCS instance:
+
+$$
+R_{\text{acc}}^{(1)} = \bigl(C^{(1)},\; u^{(1)} = 1,\; \mathrm{io}^{(1)},\; r^{(1)} = (95, 70),\; \{v_1, v_2, v_3\}\bigr) \in \mathcal{R}_{\text{LCCCS}}.
+$$
+
+Checking $R_{\text{acc}}^{(1)}$ later will prove that $(v_1, v_2, v_3)$ were honest, which by the check `outer1_ok` above proves that Iteration 1's CCS relation held.
+
+## Iteration 2 (Multi-Folding: LCCCS + CCCS to LCCCS)
+
+Now Iteration 2 arrives as a fresh CCCS instance $R^{(2)} = (C^{(2)}, \mathrm{io}^{(2)})$ with witness $\omega^{(2)}$, and we want to fold $R_{\text{acc}}^{(1)} \in \mathcal{R}_{\text{LCCCS}}$ and $R^{(2)} \in \mathcal{R}_{\text{CCCS}}$ into a single $R_{\text{acc}}^{(2)} \in \mathcal{R}_{\text{LCCCS}}$.
+
+### Rewriting LCCCS claims onto the same hypercube
+
+How can we combine $R_{\text{acc}}^{(1)}$ (three evaluation claims $v_j = H_j(r^{(1)})$) with $R^{(2)}$ (a zero-check $G^{(2)}(x) = 0$ on $\{0,1\}^2$) inside **one** sum-check?
+
+The trick is **Lemma 6 of HyperNova**: because each $H_j(X) = \sum_{y \in \{0,1\}^3} \widetilde{M}_j(X, y) \cdot \widetilde{z}^{(1)}(y)$ is already a multilinear polynomial in $X = (X_1, X_2)$, it equals its own multilinear extension:
+
+$$
+H_j(r^{(1)}) = \sum_{x \in \{0,1\}^2} \widetilde{eq}(r^{(1)}, x) \cdot H_j(x).
+$$
+
+Defining $L_j(X) := \widetilde{eq}(r^{(1)}, X) \cdot H_j(X)$ (individual degree $\le 2$), each LCCCS claim $v_j = H_j(r^{(1)})$ becomes a sum over the **exact same hypercube $\{0,1\}^2$** as the incoming CCCS zero-check $0 = \sum_{x \in \{0,1\}^2} Q^{(2)}(x)$ where $Q^{(2)}(X) := \widetilde{eq}(\beta^{(2)}, X) \cdot G^{(2)}(X)$ (individual degree $\le 3$)!
+
+```python
+# Rewrite the three LCCCS claims v_j = H_j(r^(1)) as hypercube sums over {0,1}^2
+L1 = eqx(x1=r1[0], x2=r1[1]) * H1
+L2 = eqx(x1=r1[0], x2=r1[1]) * H2
+L3 = eqx(x1=r1[0], x2=r1[1]) * H3
+
+# Sanity check: Lemma 6 identity holds on L1
+sum([L1(x11=a1, x22=a2) for a1 in [0,1] for a2 in [0,1]]) == v1
+```
+
+```text
+True
+```
+
+### Batching all four sums into one outer sum-check
+
+The verifier samples a batching challenge $\gamma = 23$ and a fresh zero-check challenge $\beta^{(2)} = (26, 39)$ for $R^{(2)}$, combining all four hypercube sums into a single polynomial $g(X)$ of individual degree at most $3$:
+
+$$
+g(X) := \gamma L_1(X) + \gamma^2 L_2(X) + \gamma^3 L_3(X) + \gamma^4 Q^{(2)}(X),
+$$
+
+whose target sum is
+
+$$
+T_g := \gamma v_1 + \gamma^2 v_2 + \gamma^3 v_3 + \gamma^4 \cdot 0 = \sum_{x \in \{0,1\}^2} g(x).
+$$
+
+```python
+# Verifier samples gamma = 23 and beta^(2) = (26, 39)
+gamma = k(23)
+beta2 = (k(26), k(39))
+
+# Prover builds incoming G^(2), Q^(2), and combined polynomial g(X)
+H2_1, H2_2, H2_3 = Mi_z_prod(M1_mle, z2_mle), Mi_z_prod(M2_mle, z2_mle), Mi_z_prod(M3_mle, z2_mle)
+G_poly2 = H2_1 * H2_2 - H2_3
+Q_poly2 = G_poly2 * eqx(x1=beta2[0], x2=beta2[1])
+
+g_lcccs = gamma * L1 + gamma^2 * L2 + gamma^3 * L3
+g = g_lcccs + gamma^4 * Q_poly2
+target_g = gamma * v1 + gamma^2 * v2 + gamma^3 * v3 + gamma^4 * 0
+
+(target_g, sum([g(x11=a1, x22=a2) for a1 in [0,1] for a2 in [0,1]]) == target_g)
+```
+
+```text
+(30, True)
+```
+
+#### Combined outer sum-check (Rounds 1 and 2)
+
+Prover and verifier now run one 2-round sum-check on $\sum_{x \in \{0,1\}^2} g(x) = 30$, producing a fresh random row point $r^{(2)} = (64, 67)$:
+
+```python
+# Round 1: Prover sends s'_1(X1); Verifier checks sum == target_g and deg <= 3, samples r2_1 = 64
+sp1 = sum([g(x22=a2) for a2 in [0,1]])
+r2 = (k(64), k(67))
+sp1_ok = (sp1(x11=0) + sp1(x11=1) == target_g and sp1.degree(x11) <= 3)
+
+# Round 2: Prover sends s'_2(X2); Verifier checks sum == s'_1(64) and deg <= 3, samples r2_2 = 67
+sp2 = g(x11=r2[0])
+sp2_ok = (sp2(x22=0) + sp2(x22=1) == sp1(x11=r2[0]) and sp2.degree(x22) <= 3)
+
+(sp1, sp2, sp1_ok, sp2_ok)
+```
+
+```text
+(-37*x11^3 - 11*x11^2 + 19*x11 - 21, -x22^3 - 22*x22^2 - 28*x22 - 36, True, True)
+```
+
+> **Try breaking it (catching a bad incoming witness):** If a cheating prover corrupts Iteration 2's output from $t = 36$ to $37$ in `z2_bad`, the $\gamma^4 Q^{(2)}$ term no longer sums to $0$, so Round 1's sum check `sp1_bad(0) + sp1_bad(1) == 30` fails immediately with `-31 != 30`.
+
+```python
+# Cheating prover corrupts t=36 -> 37 in Iteration 2 (leaves honest state untouched)
+z2_bad = vector(k, [1, 1, 2, 3, 6, 18, 37, 1])
+z2_bad_mle = z_linear(z2_bad)
+G2_bad = Mi_z_prod(M1_mle, z2_bad_mle) * Mi_z_prod(M2_mle, z2_bad_mle) - Mi_z_prod(M3_mle, z2_bad_mle)
+g_bad = g_lcccs + gamma^4 * G2_bad * eqx(x1=beta2[0], x2=beta2[1])
+sp1_bad = sum([g_bad(x22=a2) for a2 in [0,1]])
+
+(sp1_bad(x11=0) + sp1_bad(x11=1), target_g, sp1_bad(x11=0) + sp1_bad(x11=1) == target_g)
+```
+
+```text
+(-31, 30, False)
+```
+
+### Closing the outer sum-check and folding with rho
+
+At the end of Round 2, the verifier must check $s'_2(r^{(2)}_2) = g(r^{(2)})$. Expanding $g(r^{(2)})$ shows it depends on just **six** scalar inner evaluations at the *same* row point $r^{(2)} = (64, 67)$:
+
+$$
+\sigma_i := \sum_{y \in \{0,1\}^3} \widetilde{M}_i(r^{(2)}, y) \cdot \widetilde{z}^{(1)}(y), \qquad \theta_i := \sum_{y \in \{0,1\}^3} \widetilde{M}_i(r^{(2)}, y) \cdot \widetilde{z}^{(2)}(y) \qquad (i \in \{1, 2, 3\}).
+$$
+
+Given $(\sigma_1, \sigma_2, \sigma_3)$ and $(\theta_1, \theta_2, \theta_3)$ from the prover, the verifier checks the outer sum-check equation directly against $s'_2(r^{(2)}_2)$:
+
+$$
+s'_2(r^{(2)}_2) \stackrel{?}{=} (\gamma \sigma_1 + \gamma^2 \sigma_2 + \gamma^3 \sigma_3) \cdot \widetilde{eq}(r^{(1)}, r^{(2)}) + \gamma^4 (\theta_1 \cdot \theta_2 - \theta_3) \cdot \widetilde{eq}(\beta^{(2)}, r^{(2)}).
+$$
+
+```python
+# Prover computes and sends sigmas (from z1) and thetas (from z2) at r^(2) = (64, 67)
+sigma1, sigma2, sigma3 = H1(x11=r2[0], x22=r2[1]), H2(x11=r2[0], x22=r2[1]), H3(x11=r2[0], x22=r2[1])
+theta1, theta2, theta3 = H2_1(x11=r2[0], x22=r2[1]), H2_2(x11=r2[0], x22=r2[1]), H2_3(x11=r2[0], x22=r2[1])
+
+# Verifier checks s'_2(67) == g(64, 67) using the claimed sigmas and thetas
+rhs_iter2 = (
+    (gamma * sigma1 + gamma^2 * sigma2 + gamma^3 * sigma3) * eqx(x1=r1[0], x2=r1[1], x11=r2[0], x22=r2[1])
+    + gamma^4 * (theta1 * theta2 - theta3) * eqx(x1=beta2[0], x2=beta2[1], x11=r2[0], x22=r2[1])
+)
+((sigma1, sigma2, sigma3), (theta1, theta2, theta3), sp2(x22=r2[1]) == rhs_iter2)
+```
+
+```text
+((-9, -23, 49), (-18, 45, 3), True)
+```
+
+Now comes the magic of folding! Because $\sigma_i$ and $\theta_i$ share the **same matrix point $r^{(2)}$** and the **same matrices $\widetilde{M}_i$**, the verifier samples a single random folding challenge $\rho = 45$ and merges both instances linearly:
+
+$$
+\begin{aligned}
+C_{\text{acc}} &= C^{(1)} + \rho \cdot C^{(2)}, & \mathrm{io}_{\text{acc}} &= \mathrm{io}^{(1)} + \rho \cdot \mathrm{io}^{(2)} \quad (\text{so } u_{\text{acc}} = 1 + \rho), \\
+v'_i &= \sigma_i + \rho \cdot \theta_i = \sum_{y \in \{0,1\}^3} \widetilde{M}_i(r^{(2)}, y) \cdot \bigl(\widetilde{z}^{(1)}(y) + \rho \cdot \widetilde{z}^{(2)}(y)\bigr),
+\end{aligned}
+$$
+
+while the prover privately folds the witness $\omega_{\text{acc}} = \omega^{(1)} + \rho \cdot \omega^{(2)}$.
+
+```python
+# Verifier samples folding challenge rho = 45 and folds public instance + commitment
+rho = k(45)
+C_acc = C1 + Integer(rho) * C2
+io_acc = io1 + rho * io2
+u_acc = io_acc[3]
+vp1, vp2, vp3 = sigma1 + rho * theta1, sigma2 + rho * theta2, sigma3 + rho * theta3
+
+# Prover folds private witness; by additive homomorphism, Commit(w_acc) == C_acc!
+w_acc = w1 + rho * w2
+(C_acc, C_acc == msm(w_acc, G_pts), io_acc, u_acc, (vp1, vp2, vp3))
+```
+
+```text
+((35 : 33 : 1), True, (71, 8, 10, 46), 46, (-11, -18, -18))
+```
+
+Look at what just happened: we folded Iteration 1 and Iteration 2 into one LCCCS accumulator $R_{\text{acc}}^{(2)} = (C_{\text{acc}}, u_{\text{acc}}, \mathrm{io}_{\text{acc}}, r^{(2)}, \{v'_1, v'_2, v'_3\})$ with **one curve scalar multiplication, zero inner sum-checks, and zero commitment openings**. If we had $1{,}000$ Fibonacci iterations, we would simply repeat this exact folding step $998$ more times!
+
+## Final Verification (Decider)
+
+Since our example stops after two iterations, the verifier now acts as the **decider** and actually checks $R_{\text{acc}}^{(2)}$ once:
+1. Run one batched 3-round inner sum-check to reduce $(v'_1, v'_2, v'_3)$ to a single point $r'' \in \mathbb{F}^3$.
+2. Open the single folded commitment $C_{\text{acc}}$ once at $(r''_1, r''_2)$ via an Inner Product Argument (IPA).
+
+### Step 1: One batched inner sum-check
+
+The verifier samples $\alpha = 81$ and batches the three claims $v'_i = \sum_{y \in \{0,1\}^3} \widetilde{M}_i(r^{(2)}, y) \cdot \widetilde{z}_{\text{acc}}(y)$ (where $\widetilde{z}_{\text{acc}} = \widetilde{z}^{(1)} + \rho \widetilde{z}^{(2)}$) into one sum-check of individual degree $\le 2$:
+
+$$
+v' := v'_1 + \alpha v'_2 + \alpha^2 v'_3 = \sum_{y \in \{0,1\}^3} \Bigl(\widetilde{M}_1(r^{(2)}, y) + \alpha \widetilde{M}_2(r^{(2)}, y) + \alpha^2 \widetilde{M}_3(r^{(2)}, y)\Bigr) \cdot \widetilde{z}_{\text{acc}}(y).
+$$
+
+```python
+# Verifier samples alpha = 81 and computes target v'; Prover builds batched inner polynomial
+alpha = k(81)
+v_target = vp1 + alpha * vp2 + alpha^2 * vp3
+
+M_batched = (
+    M1_mle(x11=r2[0], x22=r2[1])
+    + alpha * M2_mle(x11=r2[0], x22=r2[1])
+    + alpha^2 * M3_mle(x11=r2[0], x22=r2[1])
+)
+z_acc_mle = z1_mle + rho * z2_mle
+inner_poly = M_batched * z_acc_mle
+
+(v_target, sum([inner_poly(y11=b1, y22=b2, y33=b3) for b1 in [0,1] for b2 in [0,1] for b3 in [0,1]]) == v_target)
+```
+
+```text
+(17, True)
+```
+
+Now run the 3 rounds over $Y_1, Y_2, Y_3$ with challenges $r'' = (77, 5, 30)$, checking both the round sum and $\deg(q_j) \le 2$ at every round:
+
+```python
+r_in = (k(77), k(5), k(30))
+
+# Round 1 (free variable Y1)
+q1 = sum([inner_poly(y22=b2, y33=b3) for b2 in [0,1] for b3 in [0,1]])
+ok1 = (q1(y11=0) + q1(y11=1) == v_target and q1.degree(y11) <= 2)
+
+# Round 2 (Y1 = 77, free variable Y2)
+q2 = sum([inner_poly(y11=r_in[0], y33=b3) for b3 in [0,1]])
+ok2 = (q2(y22=0) + q2(y22=1) == q1(y11=r_in[0]) and q2.degree(y22) <= 2)
+
+# Round 3 (Y1 = 77, Y2 = 5, free variable Y3)
+q3 = inner_poly(y11=r_in[0], y22=r_in[1])
+ok3 = (q3(y33=0) + q3(y33=1) == q2(y22=r_in[1]) and q3.degree(y33) <= 2)
+
+(q1, q2, q3, ok1 and ok2 and ok3)
+```
+
+```text
+(32*y11^2 - 28*y11 - 44, -6*y22^2 - 12*y22 + 45, -35*y33^2 + 19*y33 - 24, True)
+```
+
+To close Round 3, the verifier must check
+
+$$
+q_3(r''_3) \stackrel{?}{=} \Bigl(\widetilde{M}_1(r^{(2)}, r'') + \alpha \widetilde{M}_2(r^{(2)}, r'') + \alpha^2 \widetilde{M}_3(r^{(2)}, r'')\Bigr) \cdot \widetilde{z}_{\text{acc}}(r'').
+$$
+
+The verifier can evaluate the matrix factor at $(r^{(2)}, r'')$, **but cannot evaluate $\widetilde{z}_{\text{acc}}(r'')$ directly because the witness half $\omega_{\text{acc}}$ is private!** That is where our folded commitment $C_{\text{acc}}$ completes the proof.
+
+<a id="commitments-by-hand"></a>
+
+### Step 2: Opening the folded commitment via an Inner Product Argument (IPA)
+
+Because $z_{\text{acc}} = (\omega_{\text{acc}}, \mathrm{io}_{\text{acc}})$ splits cleanly on the top bit $Y_3$ ($\widetilde{eq}((y_1, y_2, y_3), (Y_1, Y_2, Y_3)) = \widetilde{eq}_2((y_1, y_2), (Y_1, Y_2)) \cdot ((1 - y_3)(1 - Y_3) + y_3 Y_3)$), we have
+
+$$
+\widetilde{z}_{\text{acc}}(r''_1, r''_2, r''_3) = (1 - r''_3) \cdot \widetilde{\omega}_{\text{acc}}(r''_1, r''_2) + r''_3 \cdot \widetilde{\mathrm{io}}_{\text{acc}}(r''_1, r''_2).
+$$
+
+The verifier already knows $\mathrm{io}_{\text{acc}} = (71, 8, 10, 46)$ and computes $\widetilde{\mathrm{io}}_{\text{acc}}(77, 5)$ directly. All the prover must prove is the single scalar
+
+$$
+e := \widetilde{\omega}_{\text{acc}}(77, 5) = \langle \omega_{\text{acc}}, q \rangle,
+$$
+
+where $q \in \mathbb{F}_{101}^4$ is the public Lagrange-basis vector $q_{y_1 + 2 y_2} := \widetilde{eq}_2((y_1, y_2), (77, 5))$:
+
+```python
+# Verifier computes public Lagrange basis q at (r''_1, r''_2) = (77, 5); Prover sends claimed e = <w_acc, q>
 eq1 = lambda a, b: (1 - a) * (1 - b) + a * b
-q_vec = vector(k, [eq1(y1, rrr1) * eq1(y2, rrr2) for y2 in [0, 1] for y1 in [0, 1]])
+q_vec = vector(k, [eq1(b1, r_in[0]) * eq1(b2, r_in[1]) for b2 in [0,1] for b1 in [0,1]])
+e = w_acc.dot_product(q_vec)
 
-e = w3.dot_product(q_vec)
 (q_vec, e)
 ```
 
@@ -1242,17 +486,17 @@ e = w3.dot_product(q_vec)
 ((1, 96, 24, 82), 2)
 ```
 
-The prover now needs to convince the verifier that the **same** secret vector $\omega'_3 \in \mathbb{F}_{101}^4$ satisfies two inner products simultaneously:
+The prover must convince the verifier that the **same** secret vector $\omega_{\text{acc}} \in \mathbb{F}_{101}^4$ satisfies two inner products simultaneously:
 
 $$
-C'_3 = \langle \omega'_3, G \rangle \qquad \text{and} \qquad e = \langle \omega'_3, q \rangle.
+C_{\text{acc}} = \langle \omega_{\text{acc}}, G \rangle \qquad \text{and} \qquad e = \langle \omega_{\text{acc}}, q \rangle.
 $$
 
-An Inner Product Argument (IPA) proves this by halving the vector length in each round ($4 \to 2 \to 1$), using the exact same folding spirit as the rest of HyperNova.
+An Inner Product Argument (IPA) proves both in $\log_2 4 = 2$ halving rounds ($4 \to 2 \to 1$), using the exact same folding principle as HyperNova.
 
 #### IPA Round 1 (length 4 to 2)
 
-Split $\omega'_3 = (\omega_L, \omega_R)$, $G = (G_L, G_R)$, and $q = (q_L, q_R)$ into left and right halves of length $2$. The prover computes the cross-terms and sends $(L_{1,C}, L_{1,e})$ and $(R_{1,C}, R_{1,e})$ to the verifier:
+Split $\omega_{\text{acc}} = (\omega_L, \omega_R)$, $G = (G_L, G_R)$, and $q = (q_L, q_R)$ into left and right halves of length $2$. The prover sends the cross-terms
 
 $$
 \begin{aligned}
@@ -1261,51 +505,49 @@ R_{1,C} &= \langle \omega_R, G_L \rangle, & R_{1,e} &= \langle \omega_R, q_L \ra
 \end{aligned}
 $$
 
-```python
-L1_C, L1_e = msm(w3[:2], G[2:]), w3[:2].dot_product(q_vec[2:])
-R1_C, R1_e = msm(w3[2:], G[:2]), w3[2:].dot_product(q_vec[:2])
-
-((L1_C, L1_e), (R1_C, R1_e))
-```
-
-```text
-(((69 : 55 : 1), 4), ((79 : 45 : 1), 12))
-```
-
-The verifier replies with a nonzero random challenge $u_1 \in \mathbb{F}_{101}^\times$ (say $u_1 = 17$, with $u_1^{-1} = 6 \bmod 101$). Both sides fold the problem to length $2$:
+The verifier replies with a nonzero challenge $u_1 = 17$ ($u_1^{-1} = 6 \bmod 101$), and both sides fold to length $2$:
 
 $$
 \begin{aligned}
 \omega^{(1)} &= u_1 \omega_L + u_1^{-1} \omega_R, & G^{(1)} &= u_1^{-1} G_L + u_1 G_R, & q^{(1)} &= u_1^{-1} q_L + u_1 q_R, \\
-C^{(1)} &= u_1^2 L_{1,C} + C'_3 + u_1^{-2} R_{1,C}, & e^{(1)} &= u_1^2 L_{1,e} + e + u_1^{-2} R_{1,e}.
+C^{(1)} &= u_1^2 L_{1,C} + C_{\text{acc}} + u_1^{-2} R_{1,C}, & e^{(1)} &= u_1^2 L_{1,e} + e + u_1^{-2} R_{1,e}.
 \end{aligned}
 $$
 
-Why does this hold? Expanding $\langle u_1 \omega_L + u_1^{-1} \omega_R,\; u_1^{-1} G_L + u_1 G_R \rangle$ cancels $u_1 \cdot u_1^{-1} = 1$ on the diagonal terms ($\langle \omega_L, G_L \rangle + \langle \omega_R, G_R \rangle = C'_3$) and leaves exactly $u_1^2 L_{1,C} + u_1^{-2} R_{1,C}$ on the cross-terms (and identically for $e^{(1)}$).
+Expanding $\langle u_1 \omega_L + u_1^{-1} \omega_R,\; u_1^{-1} G_L + u_1 G_R \rangle$ cancels $u_1 \cdot u_1^{-1} = 1$ on the diagonal ($\langle \omega_L, G_L \rangle + \langle \omega_R, G_R \rangle = C_{\text{acc}}$) and leaves exactly $u_1^2 L_{1,C} + u_1^{-2} R_{1,C}$ on the cross-terms (and identically for $e^{(1)}$).
 
 ```python
+# Prover sends IPA Round 1 cross-terms; Verifier samples u1 = 17 and folds (C_acc, e) -> (C_1, e_1)
+L1_C, L1_e = msm(w_acc[:2], G_pts[2:]), w_acc[:2].dot_product(q_vec[2:])
+R1_C, R1_e = msm(w_acc[2:], G_pts[:2]), w_acc[2:].dot_product(q_vec[:2])
+
 u1 = k(17)
 u1_inv = u1^(-1)
 
-w_1 = u1 * w3[:2] + u1_inv * w3[2:]
-G_1 = [Integer(u1_inv) * A + Integer(u1) * B for A, B in zip(G[:2], G[2:])]
+w_1 = u1 * w_acc[:2] + u1_inv * w_acc[2:]
+G_1 = [Integer(u1_inv) * A + Integer(u1) * B for A, B in zip(G_pts[:2], G_pts[2:])]
 q_1 = u1_inv * q_vec[:2] + u1 * q_vec[2:]
 
-C_1 = Integer(u1^2) * L1_C + C3_folded + Integer(u1_inv^2) * R1_C
+C_1 = Integer(u1^2) * L1_C + C_acc + Integer(u1_inv^2) * R1_C
 e_1 = u1^2 * L1_e + e + u1_inv^2 * R1_e
 
-(C_1, e_1, msm(w_1, G_1) == C_1, w_1.dot_product(q_1) == e_1)
+((L1_C, L1_e), (R1_C, R1_e), C_1, e_1, msm(w_1, G_1) == C_1 and w_1.dot_product(q_1) == e_1)
 ```
 
 ```text
-((65 : 32 : 1), 75, True, True)
+(((69 : 55 : 1), 4), ((79 : 45 : 1), 12), (65 : 32 : 1), 75, True)
 ```
 
-#### IPA Round 2 (length 2 to 1)
+#### IPA Round 2 (length 2 to 1) and final check
 
-We repeat the exact same halving on $(\omega^{(1)}, G^{(1)}, q^{(1)})$ with a fresh challenge $u_2 = 42$ ($u_2^{-1} = 89 \bmod 101$):
+Repeating the exact same halving with $u_2 = 42$ ($u_2^{-1} = 89 \bmod 101$) reduces the witness to a **single scalar** $w_{\text{final}} = 60$. The prover sends $w_{\text{final}}$, and the verifier checks both length-$1$ equations directly:
+
+$$
+w_{\text{final}} \cdot G_{\text{final}} \stackrel{?}{=} C_{\text{final}} \qquad \text{and} \qquad w_{\text{final}} \cdot q_{\text{final}} \stackrel{?}{=} e_{\text{final}}.
+$$
 
 ```python
+# IPA Round 2 (length 2 -> 1) with u2 = 42
 L2_C, L2_e = Integer(w_1[0]) * G_1[1], w_1[0] * q_1[1]
 R2_C, R2_e = Integer(w_1[1]) * G_1[0], w_1[1] * q_1[0]
 
@@ -1319,151 +561,59 @@ q_final = u2_inv * q_1[0] + u2 * q_1[1]
 C_final = Integer(u2^2) * L2_C + C_1 + Integer(u2_inv^2) * R2_C
 e_final = u2^2 * L2_e + e_1 + u2_inv^2 * R2_e
 
-(w_final, G_final, q_final, C_final, e_final)
+# Verifier checks the single scalar w_final against both C_final and e_final
+ipa_ok = (Integer(w_final) * G_final == C_final and w_final * q_final == e_final)
+(w_final, G_final, q_final, C_final, e_final, ipa_ok)
 ```
 
 ```text
-(60, (62 : 71 : 1), 2, (58 : 25 : 1), 19)
+(60, (62 : 71 : 1), 2, (58 : 25 : 1), 19, True)
 ```
 
-Now the prover sends the **single scalar** $w_{\text{final}} = 60$. The verifier checks both length-$1$ equations directly:
+### Step 3: Closing the final sum-check
 
-$$
-w_{\text{final}} \cdot G_{\text{final}} \stackrel{?}{=} C_{\text{final}} \qquad \text{and} \qquad w_{\text{final}} \cdot q_{\text{final}} \stackrel{?}{=} e_{\text{final}}.
-$$
+Now that the verifier trusts $e = \widetilde{\omega}_{\text{acc}}(77, 5) = 2$ without ever seeing $\omega^{(1)}, \omega^{(2)},$ or $\omega_{\text{acc}}$, the verifier computes $\widetilde{\mathrm{io}}_{\text{acc}}(77, 5) = 3$, reconstructs $\widetilde{z}_{\text{acc}}(77, 5, 30) = (1 - 30) \cdot 2 + 30 \cdot 3 = 32 \pmod{101}$, and finishes the final check of Round 3:
 
 ```python
-Integer(w_final) * G_final == C_final and w_final * q_final == e_final
+# Verifier reconstructs z_acc(77, 5, 30) from verified e and public io_acc, then checks q3(30)
+io_eval = io_acc.dot_product(q_vec)
+z_eval = (1 - r_in[2]) * e + r_in[2] * io_eval
+M_eval = M_batched(y11=r_in[0], y22=r_in[1], y33=r_in[2])
+
+(z_eval, M_eval * z_eval, q3(y33=r_in[2]), M_eval * z_eval == q3(y33=r_in[2]))
 ```
 
 ```text
-True
-```
-
-### Completing the verifier's final sum-check
-
-Now that the verifier trusts $e = \widetilde{\omega}'_3(r''_1, r''_2) = 2$ without ever seeing $\omega'_1, \omega'_2,$ or $\omega'_3$, the verifier computes $\widetilde{\mathrm{io}}'_3(r''_1, r''_2) = 3$ from the public folded half $\mathrm{io}'_3$, reconstructs $\widetilde{z}'_3(r'')$, and finishes the final check of Round 3:
-
-$$
-\widetilde{z}'_3(77, 5, 30) = (1 - 30) \cdot 2 + 30 \cdot 3 = 32 \pmod{101}.
-$$
-
-```python
-io3_eval = io3.dot_product(q_vec)
-z3_eval  = (1 - rrr3) * e + rrr3 * io3_eval
-
-M_comb = (
-    Mi_linear(M1)(x11=rr1, x22=rr2, y11=rrr1, y22=rrr2, y33=rrr3)
-    + alpha * Mi_linear(M2)(x11=rr1, x22=rr2, y11=rrr1, y22=rrr2, y33=rrr3)
-    + alpha^2 * Mi_linear(M3)(x11=rr1, x22=rr2, y11=rrr1, y22=rrr2, y33=rrr3)
-)
-
-(z3_eval, M_comb * z3_eval == q3(y33=rrr3))
-```
-
-```text
-(32, True)
+(32, -48, -48, True)
 ```
 
 > **Practical notes on commitments in HyperNova:**
-> 1. **Zero knowledge (hiding):** to hide $\omega$ from the verifier, each commitment includes a random blinding term $r \cdot H$ (for an independent generator $H$), i.e. $C(\omega; r) = \langle \omega, G \rangle + r \cdot H$. During folding, the prover folds the blinding scalars linearly as $r'_3 = r'_1 + \rho \cdot r'_2$.
-> 2. **Compressing $(L_C, L_e)$:** in production IPA implementations (such as Bulletproofs and Halo), the verifier supplies a random generator $U$ so $C$ and $e$ combine into one point $P = C + e \cdot U$, letting each round transmit just two curve points $(L, R)$ instead of $(L_C, L_e), (R_C, R_e)$.
-> 3. **Pluggable backends:** nothing in HyperNova's folding step depends on IPA specifically. Any additively homomorphic multilinear commitment scheme (IPA, Hyrax, multilinear KZG, Dory, or lattice-based commitments) slots into the exact same $C'_3 = C'_1 + \rho \cdot C'_2$ folding equation.
+> 1. **Zero knowledge (hiding):** to hide $\omega$ from the verifier, each commitment includes a random blinding term $r \cdot H$ ($C(\omega; r) = \langle \omega, G \rangle + r \cdot H$), and the prover folds blinding scalars linearly as $r_{\text{acc}} = r^{(1)} + \rho \cdot r^{(2)}$.
+> 2. **Compressing $(L_C, L_e)$:** in production IPA (Bulletproofs / Halo), the verifier supplies a random generator $U$ so $C$ and $e$ combine into one point $P = C + e \cdot U$, letting each round transmit just two curve points $(L, R)$.
+> 3. **Pluggable backends:** nothing in HyperNova's folding step is tied to IPA. Any additively homomorphic multilinear commitment scheme (IPA, Hyrax, multilinear KZG, Dory, or lattice-based commitments) plugs into the exact same $C_{\text{acc}} = C^{(1)} + \rho \cdot C^{(2)}$ folding rule.
 
-### The Domino Effect
+## The Domino Effect and Cost Summary
 
-> For reference:
-> - $G'((X_1, X_2)) := \left(\sum_{y \in \{0, 1 \}^3} \widetilde{M_1}((X_1, X_2), y) \cdot \widetilde{z}'_2(y)\right) \cdot \left(\sum_{y \in \{0, 1 \}^{3}} \widetilde{M_2}((X_1, X_2), y) \cdot \widetilde{z}'_2(y)\right) - \sum_{y \in \{0, 1 \}^{3}} \widetilde{M_3}((X_1, X_2), y) \cdot \widetilde{z}'_2(y) = 0$
-> - $Q'(X_1, X_2) := G'((X_1, X_2)) \cdot \widetilde{eq}((\beta'_1, \beta'_2), (X_1, X_2))$
-> - $L_i((X_1, X_2)) = \widetilde{eq}((r_1, r_2), (X_1, X_2)) \cdot H_i((X_1, X_2))$
-> - $H_i((X_1, X_2)) := \sum_{y\in \{0,1\}^3} \widetilde{M}_i((X_1, X_2),y) \cdot \widetilde{z}'_1(y)$
-> - $\sigma_i = H_i((r'_1, r'_2)) = \sum_{y \in \{0, 1 \}^3} \widetilde{M_i}((r'_1, r'_2), y) \cdot \widetilde{z}'_1(y)$
-> - $\theta_i = \sum_{y \in \{0, 1 \}^3} \widetilde{M_i}((r'_1, r'_2), y) \cdot \widetilde{z}'_2(y)$
-> - $g_1((X_1, X_2)) = \sum_{j \in \{1,2,3\}} \gamma^j \cdot L_j((X_1, X_2))$
-> - $g((X_1, X_2)) = g_1((X_1, X_2)) + \gamma^4 Q'((X_1, X_2))$
-        
-
-The verifier has now checked that $v'_1, v'_2, v'_3$ from $R'_3$ are the values that the prover claimed by checking their random linear combination. This in turn implies that $\sigma_1, \sigma_2, \sigma_3$ and $\theta_1, \theta_2, \theta_3$ are indeed the values that the prover claimed. Thus, the verifier is assured about the validity of the sum-checks from $R'_1 \in \mathcal{R}_{LCCCS}$ and $R'_2 \in \mathcal{R}_{CCCS}$
-
-In other words, by checking that 
-
-$\sum_{j \in \{1,2,3\}} \gamma^j \cdot v_j + \gamma^4 \cdot 0 = \sum_{x_1 \in \{0, 1 \}} \sum_{x_2 \in \{0, 1 \}} g((x_1, x_2))$, for $g(x) = g_1(x) + \gamma^4 Q'(x)$,
-
-the verifier is thus implicitly verifying all claims of $R'_1 \in \mathcal{R}_{LCCCS}$ and $R'_2 \in \mathcal{R}_{CCCS}$, which are encoded in $g_1$ and $Q'(x)$, respectively. We can apply recursively this logic, since $R_3 = R'_1$, which checks $R_2 \in \mathcal{R}_{CCCS}$ and $R_1 \in \mathcal{R}_{LCCCS}$.
-
-More precisely, checking 
+Watch how every check cascades backwards from the single final IPA opening all the way to Iteration 1:
 
 $$
 \begin{aligned}
-v' = v'_1 + \alpha v'_2 + \alpha^2 v'_3 &= \sum_{y \in \{0,1\}^3} \widetilde{M_1}((r'_1, r'_2), y) \cdot (\widetilde{z}'_1(y) + \rho \cdot \widetilde{z}'_2(y)) \\
-&+ \alpha \cdot \sum_{y \in \{0,1\}^3} \widetilde{M_2}((r'_1, r'_2), y) \cdot (\widetilde{z}'_1(y) + \rho \cdot \widetilde{z}'_2(y)) \\
-&+ \alpha^2 \cdot \sum_{y \in \{0,1\}^3} \widetilde{M_3}((r'_1, r'_2), y) \cdot (\widetilde{z}'_1(y) + \rho \cdot \widetilde{z}'_2(y))
+\text{IPA opening of } C_{\text{acc}} \text{ at } (r''_1, r''_2)
+&\overset{\text{w.h.p.}}{\Longrightarrow} \text{final inner sum-check validates } v'_i = \sigma_i + \rho \theta_i \\
+&\overset{\text{w.h.p.}}{\Longrightarrow} \sigma_i = H_i(r^{(2)}) \text{ and } \theta_i = \sum_y \widetilde{M}_i(r^{(2)}, y)\widetilde{z}^{(2)}(y) \\
+&\overset{\text{w.h.p.}}{\Longrightarrow} \text{Iteration 2's outer sum-check validates } \sum_{x} g(x) = \sum_{j=1}^3 \gamma^j v_j \\
+&\overset{\text{w.h.p.}}{\Longrightarrow} \text{both } R_{\text{acc}}^{(1)} \in \mathcal{R}_{\text{LCCCS}} \text{ and } R^{(2)} \in \mathcal{R}_{\text{CCCS}} \text{ are valid} \\
+&\overset{\text{w.h.p.}}{\Longrightarrow} R^{(1)} \in \mathcal{R}_{\text{CCCS}} \text{ is valid (and by induction, all } N \text{ iterations!).}
 \end{aligned}
 $$
 
-implies with high probability that
+At each iteration $k$, the random point $r^{(k)} \in \mathbb{F}^{\log m}$ generated by the outer sum-check propagates into the next accumulator $R_{\text{acc}}^{(k)}$; that chain of challenges is the glue making the domino effect sound.
 
-$$
-v'_i = \sum_{y \in \{0,1\}^3} \widetilde{M_i}((r'_1, r'_2), y) \cdot (\widetilde{z}'_1(y) + \rho \cdot \widetilde{z}'_2(y))
-$$
+| Phase | Frequency (for $N$ steps) | Sum-check rounds | Commitment work |
+| --- | --- | --- | --- |
+| **Folding step** (`LCCCS + CCCS -> LCCCS`) | $N$ times (once per step) | $\log m$ outer rounds only | $1$ scalar mul + $1$ point addition ($C_{\text{acc}} + \rho C_{\text{new}}$) |
+| **Final decider** (`Verify LCCCS`) | **Once** (at the very end) | $\log n$ batched inner rounds | **1** PCS opening of $C_{\text{acc}}$ |
 
-which implies with high probability that
-
-- $\sigma_i = \sum_{y \in \{0, 1 \}^3} \widetilde{M_i}((r'_1, r'_2), y) \cdot \widetilde{z}'_1(y)$
-- $\theta_i = \sum_{y \in \{0, 1 \}^3} \widetilde{M_i}((r'_1, r'_2), y) \cdot \widetilde{z}'_2(y)$
-
-which allows the verifier to verify that
-
-$$
-\begin{aligned}
-s'_2(r'_2) &= g'_2(r'_2) \\ 
-&= g((r'_1, r'_2)) \\
-&= g_1((r'_1, r'_2)) + \gamma^4 Q'((r'_1, r'_2)) \\
-&= \sum_{j \in \{1,2,3\}} \gamma^j \cdot L_j((r'_1, r'_2)) + \gamma^4 G'((r'_1, r'_2)) \cdot \widetilde{eq}((\beta'_1, \beta'_2), (r'_1, r'_2)) \\
-&= \sum_{j \in \{1,2,3\}} \gamma^j \cdot \widetilde{eq}((r_1, r_2), (r'_1, r'_2)) \cdot H_j((r'_1, r'_2)) \\ 
-&+ \gamma^4 \cdot \Bigl(\Bigl(\sum_{y \in \{0, 1 \}^3} \widetilde{M_1}((r'_1, r'_2), y) \cdot \widetilde{z}'_2(y)\Bigr) \cdot \Bigl(\sum_{y \in \{0, 1 \}^{3}} \widetilde{M_2}((r'_1, r'_2), y) \cdot \widetilde{z}'_2(y)\Bigr) \\
-&\quad\quad - \sum_{y \in \{0, 1 \}^{3}} \widetilde{M_3}((r'_1, r'_2), y) \cdot \widetilde{z}'_2(y)\Bigr) \cdot \widetilde{eq}((\beta'_1, \beta'_2), (r'_1, r'_2)) \\
-&= (\gamma \cdot \sigma_1 + \gamma^2 \cdot \sigma_2 + \gamma^3 \cdot \sigma_3) \cdot \widetilde{eq}((r_1, r_2), (r'_1, r'_2)) \\
-&\quad\quad + \gamma^4 \cdot (\theta_1 \cdot \theta_2 - \theta_3) \cdot \widetilde{eq}((\beta'_1, \beta'_2), (r'_1, r'_2))
-\end{aligned}
-$$
-
-which he previously assumed to be true, from the values $\sigma_i$ and $\theta_i$ given by the prover.
-
-This implies that
-
-$$
-\sum_{j \in \{1,2,3\}} \gamma^j \cdot v_j + \gamma^4 \cdot 0 = \sum_{x_1 \in \{0, 1 \}} \sum_{x_2 \in \{0, 1 \}} g((x_1, x_2)) = \sum_{x_1 \in \{0, 1 \}} \sum_{x_2 \in \{0, 1 \}} \bigl(g_1((x_1, x_2)) + \gamma^4 Q'((x_1, x_2))\bigr)
-$$
-
-which implies with high probability that
-
-$$
-\begin{aligned}
-\sum_{j \in \{1,2,3\}} \gamma^j \cdot v_j = \sum_{x_1 \in \{0, 1 \}} \sum_{x_2 \in \{0, 1 \}}  g_1((x_1, x_2)) &\overset{w.h.p}{\Longrightarrow} v_i = \sum_{x_1 \in \{0, 1 \}} \sum_{x_2 \in \{0, 1 \}}  L_i((x_1, x_2)) \text{ for } i \in \{1,2,3\} \\
-&\Longrightarrow v_i = H_i((r_1, r_2)) \text{ for } i \in \{1,2,3\} \\
-&\Longrightarrow R'_1 \in \mathcal{R}_{LCCCS} \text{ is a valid instance.} \\
-&\Longrightarrow R_1 \in \mathcal{R}_{LCCCS}, R_2 \in \mathcal{R}_{CCCS} \text{ are valid instances. }
-\end{aligned}
-$$
-
-and
-
-$$
-\begin{aligned}
-\sum_{x_1 \in \{0,1\}}\sum_{x_2 \in \{0,1\}} Q'(x_1, x_2) = 0 &\Longrightarrow \forall x_1, x_2 \in \{0,1\}. G'((x_1, x_2)) = 0 \\
-&\Longrightarrow R'_2 \in \mathcal{R}_{CCCS} \text{ is a valid instance.}
-\end{aligned}
-$$
-
-## Summary
-
-We made it, again! We have managed to fold two iterations of our Fibonacci example, fold the witness commitments linearly with zero intermediate openings, and verify the entire computation by sum-checking the final linearised CCCS relation $R'_3$ and opening $C'_3$ once at the end.
-
-At each iteration, the incoming relation $R^{(k)}_2 \in \mathcal{R}_{CCCS}$ generates random values $r^{(k)} \in \mathbb{F}^2$ that are propagated to the next accumulated relation $R^{(k+1)}_1 \in \mathcal{R}_{LCCCS}$. This serves as the glue that makes the domino effect possible.
-
-We batched many of the sum-checks into a single sum-check using a random linear combination of the sums, thus avoiding unnecessary computation when needed.
-
-There was a lot of work and wit put into SuperSpartan and HyperNova. I hope this post contributes to spread the understanding of such inspiring work.
+We folded two Fibonacci iterations, folded their Pedersen commitments linearly with zero intermediate openings, and verified the entire computation with a single final inner sum-check and a single IPA opening.
 
 Thanks for reading!
