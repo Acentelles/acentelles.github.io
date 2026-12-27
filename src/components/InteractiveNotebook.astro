@@ -1,0 +1,323 @@
+---
+interface Props {
+  ipynbUrl?: string;
+}
+
+const { ipynbUrl } = Astro.props;
+---
+
+<div class="nb-banner" id="nb-banner" data-nb-root>
+  <div class="nb-banner-info">
+    <span class="nb-dot" id="nb-dot" aria-hidden="true"></span>
+    <span class="nb-status" id="nb-status">
+      Interactive SageMath notebook (runs locally in your browser via Pyodide WebAssembly)
+    </span>
+  </div>
+  <div class="nb-banner-actions">
+    <button type="button" class="action-chip primary" id="nb-enable-btn">
+      Enable Interactive Mode
+    </button>
+    <button type="button" class="action-chip primary" id="nb-run-all-btn" hidden>
+      Run All Cells
+    </button>
+    <button type="button" class="action-chip" id="nb-reset-btn" hidden>
+      Reset Kernel
+    </button>
+    {
+      ipynbUrl && (
+        <a class="action-chip" href={ipynbUrl} download>
+          Download .ipynb ↓
+        </a>
+      )
+    }
+  </div>
+</div>
+
+<script is:inline>
+  (function () {
+    var root = document.querySelector('[data-nb-root]');
+    var enableBtn = document.getElementById('nb-enable-btn');
+    var runAllBtn = document.getElementById('nb-run-all-btn');
+    var resetBtn = document.getElementById('nb-reset-btn');
+    var statusEl = document.getElementById('nb-status');
+    var dotEl = document.getElementById('nb-dot');
+    if (!root || !enableBtn) return;
+
+    var PYODIDE_URL = 'https://cdn.jsdelivr.net/pyodide/v0.27.5/full/pyodide.js';
+    var PYODIDE_INDEX = 'https://cdn.jsdelivr.net/pyodide/v0.27.5/full/';
+
+    var pyodide = null;
+    var cells = [];
+    var execCounter = 0;
+
+    function setStatus(text, state) {
+      if (statusEl) statusEl.textContent = text;
+      if (dotEl) dotEl.setAttribute('data-state', state || 'idle');
+    }
+
+    function autoResize(ta) {
+      ta.style.height = 'auto';
+      ta.style.height = Math.max(ta.scrollHeight + 4, 48) + 'px';
+    }
+
+    function upgradeCells() {
+      var article = document.querySelector('.article-content');
+      if (!article) return;
+      var pres = article.querySelectorAll('pre[data-language="python"]');
+      pres.forEach(function (pre, idx) {
+        var codeText = pre.textContent || '';
+        // Check if the immediately following element is a static ```text output block
+        var nextEl = pre.nextElementSibling;
+        var staticOut = '';
+        if (nextEl && nextEl.tagName === 'PRE' && nextEl.getAttribute('data-language') === 'text') {
+          staticOut = (nextEl.textContent || '').trimEnd();
+          nextEl.hidden = true;
+        }
+
+        var wrapper = document.createElement('div');
+        wrapper.className = 'nb-cell';
+        wrapper.setAttribute('data-cell-index', String(idx));
+
+        var bar = document.createElement('div');
+        bar.className = 'nb-cell-bar';
+
+        var label = document.createElement('span');
+        label.className = 'nb-cell-label';
+        label.textContent = 'In [ ] · Cell ' + (idx + 1);
+
+        var actions = document.createElement('div');
+        actions.className = 'nb-cell-actions';
+
+        var runBtn = document.createElement('button');
+        runBtn.type = 'button';
+        runBtn.className = 'nb-btn nb-btn-run';
+        runBtn.textContent = 'Run';
+        runBtn.title = 'Run cell (Shift+Enter)';
+
+        var runAboveBtn = document.createElement('button');
+        runAboveBtn.type = 'button';
+        runAboveBtn.className = 'nb-btn';
+        runAboveBtn.textContent = 'Run ↑';
+        runAboveBtn.title = 'Run all cells above and this cell';
+
+        var resetCellBtn = document.createElement('button');
+        resetCellBtn.type = 'button';
+        resetCellBtn.className = 'nb-btn';
+        resetCellBtn.textContent = 'Reset';
+
+        actions.appendChild(runBtn);
+        actions.appendChild(runAboveBtn);
+        actions.appendChild(resetCellBtn);
+        bar.appendChild(label);
+        bar.appendChild(actions);
+
+        var textarea = document.createElement('textarea');
+        textarea.className = 'nb-editor';
+        textarea.spellcheck = false;
+        textarea.setAttribute('aria-label', 'Code cell ' + (idx + 1));
+        textarea.value = codeText.replace(/\n$/, '');
+
+        var outPre = document.createElement('pre');
+        outPre.className = 'nb-output';
+        if (staticOut) {
+          outPre.textContent = staticOut;
+        } else {
+          outPre.hidden = true;
+        }
+
+        wrapper.appendChild(bar);
+        wrapper.appendChild(textarea);
+        wrapper.appendChild(outPre);
+
+        pre.hidden = true;
+        pre.parentNode.insertBefore(wrapper, pre);
+        autoResize(textarea);
+
+        var cellObj = {
+          idx: idx,
+          original: textarea.value,
+          originalOut: staticOut,
+          textarea: textarea,
+          label: label,
+          outPre: outPre,
+          runBtn: runBtn,
+        };
+        cells.push(cellObj);
+
+        textarea.addEventListener('input', function () {
+          autoResize(textarea);
+        });
+
+        textarea.addEventListener('keydown', function (ev) {
+          if (ev.key === 'Enter' && ev.shiftKey) {
+            ev.preventDefault();
+            runCell(idx);
+          } else if (ev.key === 'Tab') {
+            ev.preventDefault();
+            var start = textarea.selectionStart;
+            var end = textarea.selectionEnd;
+            textarea.value =
+              textarea.value.substring(0, start) + '    ' + textarea.value.substring(end);
+            textarea.selectionStart = textarea.selectionEnd = start + 4;
+          }
+        });
+
+        runBtn.addEventListener('click', function () {
+          runCell(idx);
+        });
+        runAboveBtn.addEventListener('click', function () {
+          runRange(0, idx);
+        });
+        resetCellBtn.addEventListener('click', function () {
+          textarea.value = cellObj.original;
+          autoResize(textarea);
+          if (cellObj.originalOut) {
+            outPre.textContent = cellObj.originalOut;
+            outPre.hidden = false;
+          } else {
+            outPre.textContent = '';
+            outPre.hidden = true;
+          }
+          outPre.removeAttribute('data-error');
+          label.textContent = 'In [ ] · Cell ' + (idx + 1);
+        });
+      });
+    }
+
+    function loadScript(src) {
+      return new Promise(function (resolve, reject) {
+        if (window.loadPyodide) return resolve();
+        var s = document.createElement('script');
+        s.src = src;
+        s.onload = resolve;
+        s.onerror = function () {
+          reject(new Error('Failed to load Pyodide script from CDN'));
+        };
+        document.head.appendChild(s);
+      });
+    }
+
+    async function initKernel() {
+      pyodide.runPython(
+        'import json, mini_sage\n' +
+          '_nb_env = {\n' +
+          '    "GF": mini_sage.GF,\n' +
+          '    "PolynomialRing": mini_sage.PolynomialRing,\n' +
+          '    "Matrix": mini_sage.Matrix,\n' +
+          '    "vector": mini_sage.vector,\n' +
+          '    "Integer": mini_sage.Integer,\n' +
+          '    "EllipticCurve": mini_sage.EllipticCurve,\n' +
+          '}\n'
+      );
+      execCounter = 0;
+    }
+
+    async function runCell(idx) {
+      if (!pyodide) return;
+      var c = cells[idx];
+      if (!c) return;
+      c.runBtn.disabled = true;
+      c.runBtn.textContent = '…';
+      c.outPre.removeAttribute('data-error');
+      try {
+        pyodide.globals.set('_nb_code', c.textarea.value);
+        var result = JSON.parse(
+          pyodide.runPython('json.dumps(mini_sage.run_sage_cell(_nb_code, _nb_env))')
+        );
+        execCounter += 1;
+        c.label.textContent = 'In [' + execCounter + '] · Cell ' + (idx + 1);
+        var stdout = result[0] || '';
+        var reprText = result[1] || '';
+        var combined = [stdout.trimEnd(), reprText].filter(Boolean).join('\n');
+        if (combined) {
+          c.outPre.textContent = combined;
+          c.outPre.hidden = false;
+        } else {
+          c.outPre.textContent = '(ok)';
+          c.outPre.hidden = false;
+        }
+      } catch (err) {
+        c.outPre.setAttribute('data-error', 'true');
+        c.outPre.textContent = String(err);
+        c.outPre.hidden = false;
+      } finally {
+        c.runBtn.disabled = false;
+        c.runBtn.textContent = 'Run';
+      }
+    }
+
+    async function runRange(startIdx, endIdx) {
+      if (!pyodide) return;
+      if (runAllBtn) runAllBtn.disabled = true;
+      setStatus('Running cells ' + (startIdx + 1) + ' to ' + (endIdx + 1) + '…', 'loading');
+      for (var i = startIdx; i <= endIdx; i++) {
+        await runCell(i);
+        if (cells[i] && cells[i].outPre.getAttribute('data-error') === 'true') {
+          setStatus('Stopped at Cell ' + (i + 1) + ' due to an error.', 'error');
+          if (runAllBtn) runAllBtn.disabled = false;
+          return;
+        }
+      }
+      setStatus('Ready · Executed ' + (endIdx - startIdx + 1) + ' cells in-browser (Pyodide WASM)', 'ready');
+      if (runAllBtn) runAllBtn.disabled = false;
+    }
+
+    enableBtn.addEventListener('click', async function () {
+      enableBtn.disabled = true;
+      enableBtn.textContent = 'Loading Pyodide…';
+      setStatus('Downloading Pyodide WebAssembly runtime (~10 MB, cached by your browser)…', 'loading');
+      try {
+        await loadScript(PYODIDE_URL);
+        var shimResp = await fetch('/notebooks/mini_sage.py');
+        if (!shimResp.ok) throw new Error('Could not fetch /notebooks/mini_sage.py');
+        var shimCode = await shimResp.text();
+
+        pyodide = await window.loadPyodide({ indexURL: PYODIDE_INDEX });
+        pyodide.FS.writeFile('mini_sage.py', shimCode);
+        await initKernel();
+
+        upgradeCells();
+        enableBtn.hidden = true;
+        if (runAllBtn) runAllBtn.hidden = false;
+        if (resetBtn) resetBtn.hidden = false;
+        setStatus(
+          'Ready · ' + cells.length + ' interactive cells (Shift+Enter to run, or click Run All Cells)',
+          'ready'
+        );
+      } catch (err) {
+        enableBtn.disabled = false;
+        enableBtn.textContent = 'Retry Interactive Mode';
+        setStatus('Could not initialize Pyodide: ' + String(err), 'error');
+      }
+    });
+
+    if (runAllBtn) {
+      runAllBtn.addEventListener('click', async function () {
+        if (!pyodide) return;
+        await initKernel();
+        await runRange(0, cells.length - 1);
+      });
+    }
+
+    if (resetBtn) {
+      resetBtn.addEventListener('click', async function () {
+        if (!pyodide) return;
+        await initKernel();
+        cells.forEach(function (c) {
+          c.textarea.value = c.original;
+          autoResize(c.textarea);
+          if (c.originalOut) {
+            c.outPre.textContent = c.originalOut;
+            c.outPre.hidden = false;
+          } else {
+            c.outPre.textContent = '';
+            c.outPre.hidden = true;
+          }
+          c.outPre.removeAttribute('data-error');
+          c.label.textContent = 'In [ ] · Cell ' + (c.idx + 1);
+        });
+        setStatus('Kernel reset · ' + cells.length + ' interactive cells ready', 'ready');
+      });
+    }
+  })();
+</script>

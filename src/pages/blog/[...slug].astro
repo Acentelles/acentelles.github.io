@@ -1,6 +1,7 @@
 ---
 import { getCollection, render, type CollectionEntry } from 'astro:content';
 import BaseLayout from '../../layouts/BaseLayout.astro';
+import InteractiveNotebook from '../../components/InteractiveNotebook.astro';
 import { profile } from '../../data/profile';
 
 export async function getStaticPaths() {
@@ -84,11 +85,18 @@ const headings = rendered
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                SageMath Notebook ↗
+                GitHub Notebook ↗
+              </a>
+            )}
+            {post.data.ipynbUrl && !post.data.interactive && (
+              <a class="action-chip" href={post.data.ipynbUrl} download>
+                Download .ipynb ↓
               </a>
             )}
           </div>
         </header>
+
+        {post.data.interactive && <InteractiveNotebook ipynbUrl={post.data.ipynbUrl} />}
 
         {headings.length > 2 && (
           <details class="article-toc">

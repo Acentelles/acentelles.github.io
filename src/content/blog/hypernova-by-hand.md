@@ -11,6 +11,8 @@ seriesPart: 2
 originalUrl: "https://anoma.net/blog/hypernova-by-hand"
 originalVenue: "Anoma Blog"
 notebookUrl: "https://github.com/Acentelles/blogposts/tree/main/hypernova"
+ipynbUrl: "/notebooks/hypernova-by-hand.ipynb"
+interactive: true
 draft: false
 ---
 

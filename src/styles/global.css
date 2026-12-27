@@ -878,6 +878,161 @@ main {
   gap: 0.5rem;
 }
 
+/* Interactive Pyodide Notebook UI */
+.nb-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+  padding: 0.85rem 1.05rem;
+  margin: 0 0 1.5rem;
+  background-color: var(--bg-elevated);
+  border: 1px solid var(--rule);
+  border-left: 2px solid var(--accent);
+  border-radius: var(--radius-sm);
+}
+
+.nb-banner-info {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  font-size: 0.84rem;
+  color: var(--ink-secondary);
+}
+
+.nb-dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background-color: var(--ink-muted);
+  flex-shrink: 0;
+}
+
+.nb-dot[data-state='loading'] {
+  background-color: #c2852c;
+}
+
+.nb-dot[data-state='ready'] {
+  background-color: #2f855a;
+}
+
+.nb-dot[data-state='error'] {
+  background-color: #b83232;
+}
+
+.nb-banner-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.nb-cell {
+  margin: 1.15rem 0 1.3rem;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  background-color: var(--code-bg);
+}
+
+.nb-cell-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.35rem 0.75rem;
+  background-color: var(--bg-elevated);
+  border-bottom: 1px solid var(--rule);
+}
+
+.nb-cell-label {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  color: var(--ink-muted);
+}
+
+.nb-cell-actions {
+  display: flex;
+  gap: 0.35rem;
+}
+
+.nb-btn {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  padding: 0.2rem 0.5rem;
+  border-radius: 3px;
+  border: 1px solid var(--rule-strong);
+  background-color: var(--bg);
+  color: var(--ink-secondary);
+  cursor: pointer;
+  transition: all 120ms ease;
+}
+
+.nb-btn:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.nb-btn-run {
+  background-color: var(--accent);
+  border-color: var(--accent);
+  color: var(--bg);
+}
+
+.nb-btn-run:hover:not(:disabled) {
+  background-color: var(--accent-hover);
+  border-color: var(--accent-hover);
+  color: var(--bg);
+}
+
+.nb-btn:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+
+.nb-editor {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 0.75rem 0.9rem;
+  border: 0;
+  outline: none;
+  resize: vertical;
+  background-color: var(--code-bg);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  line-height: 1.55;
+  tab-size: 4;
+}
+
+.nb-editor:focus {
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+.nb-output {
+  margin: 0 !important;
+  padding: 0.55rem 0.9rem !important;
+  border: 0 !important;
+  border-top: 1px dashed var(--rule-strong) !important;
+  border-radius: 0 !important;
+  background-color: var(--bg-elevated) !important;
+  color: var(--ink-secondary) !important;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.nb-output[data-error='true'] {
+  color: #b83232 !important;
+}
+
+[data-theme='dark'] .nb-output[data-error='true'] {
+  color: #f08a8a !important;
+}
+
 /* Footer */
 .site-footer {
   border-top: 1px solid var(--rule);

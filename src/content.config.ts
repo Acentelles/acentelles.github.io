@@ -55,6 +55,8 @@ const blog = defineCollection({
     originalUrl: z.string().url().optional(),
     originalVenue: z.string().optional(),
     notebookUrl: z.string().url().optional(),
+    ipynbUrl: z.string().optional(),
+    interactive: z.boolean().default(false),
     externalUrl: z.string().url().optional(),
     draft: z.boolean().default(false),
   }),
