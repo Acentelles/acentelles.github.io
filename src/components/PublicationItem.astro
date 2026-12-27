@@ -128,7 +128,7 @@ const bibtexId = `bibtex-${entry.id}`;
             target="_blank"
             rel="noopener noreferrer"
           >
-            Code ({data.codeLabel ?? 'GitHub'}) ↗
+            {data.codeChipText ?? `Code (${data.codeLabel ?? 'GitHub'})`} ↗
           </a>
         )
       }

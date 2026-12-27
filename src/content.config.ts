@@ -19,6 +19,7 @@ const publications = defineCollection({
     pdfUrl: z.string().url().optional(),
     codeUrl: z.string().url().optional(),
     codeLabel: z.string().optional(),
+    codeChipText: z.string().optional(),
     tags: z.array(z.string()).default([]),
     summary: z.string(),
     highlights: z.array(z.string()).default([]),
