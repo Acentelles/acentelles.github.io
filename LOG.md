@@ -48,3 +48,8 @@
 - Added ABBA presentation slides (`public/slides/abba-slides.pdf`, copied from `my/presentations/abba-zkproofs8/main.pdf`, 447 KiB, 54 pages) and `slidesUrl` / `slidesChipText` chip support on publication cards (`src/content.config.ts`, `src/components/PublicationItem.astro`, `src/content/publications/abba.md`, commit `ce49550`); `npm run build` passed (0 errors, 896 ms; verified `/slides/abba-slides.pdf` present in `dist/` and linked in `dist/index.html`).
 - Pushed `main` (`2962d6a`) to `origin` (`Acentelles/acentelles.github.io`); GitHub Pages workflow run `52178292343` succeeded (`build` 19 s, `deploy` 11 s). Live at `https://acentelles.github.io/` (including `/blog/superspartan-by-hand/`, `/blog/hypernova-by-hand/`, and `/slides/abba-slides.pdf`).
 - Next step: optionally add CV/Scholar/ORCID links, slides for Aerie/Pretzel, or 2026 blog posts when ready.
+
+## 2026-12-29
+
+- Tightened the opening sentence of `src/content/blog/superspartan-by-hand.md` (and `public/notebooks/superspartan-by-hand.ipynb`, commit `6ef4d48`) to "The [sumcheck protocol](...) feels like a magic trick."; `npm run build` passed (0 errors, 741 ms).
+- Next step: push `main` to `origin` when ready.
