@@ -51,5 +51,6 @@
 
 ## 2026-12-29
 
-- Tightened the opening sentence of `src/content/blog/superspartan-by-hand.md` (and `public/notebooks/superspartan-by-hand.ipynb`, commit `6ef4d48`) to "The [sumcheck protocol](...) feels like a magic trick."; `npm run build` passed (0 errors, 741 ms).
+- Tightened the opening sentence of `src/content/blog/superspartan-by-hand.md` (and `public/notebooks/superspartan-by-hand.ipynb`, commit `6ef4d48`) to "The [sumcheck protocol](...) feels like a magic trick."; pushed `f920806` live (Actions run `52475371139` succeeded: build 26 s, deploy 9 s).
+- Added X / Twitter (`@zk_albi`, `https://x.com/zk_albi`) to `src/data/profile.ts` (commit `832c46f`); `npm run build` passed (0 errors, 739 ms).
 - Next step: push `main` to `origin` when ready.
