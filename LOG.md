@@ -53,4 +53,5 @@
 
 - Tightened the opening sentence of `src/content/blog/superspartan-by-hand.md` (and `public/notebooks/superspartan-by-hand.ipynb`, commit `6ef4d48`) to "The [sumcheck protocol](...) feels like a magic trick."; pushed `f920806` live (Actions run `52475371139` succeeded: build 26 s, deploy 9 s).
 - Added X / Twitter (`@zk_albi`, `https://x.com/zk_albi`) to `src/data/profile.ts` (commit `832c46f`); `npm run build` passed (0 errors, 739 ms).
+- Removed the inline Blog section from the homepage (`src/pages/index.astro`, commit `023b5f0`) so `/` shows only the hero and Publications while keeping `/blog` accessible via the top nav; `npm run build` passed (0 errors, 738 ms).
 - Next step: push `main` to `origin` when ready.
