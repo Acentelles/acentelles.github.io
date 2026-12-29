@@ -34,6 +34,12 @@ export const profile = {
       external: true,
     },
     {
+      label: 'X / Twitter',
+      href: 'https://x.com/zk_albi',
+      handle: '@zk_albi',
+      external: true,
+    },
+    {
       label: 'Email',
       href: 'mailto:zk_albi@proton.me',
       handle: 'zk_albi@proton.me',
