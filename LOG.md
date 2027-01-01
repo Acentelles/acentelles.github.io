@@ -59,5 +59,5 @@
 ## 2027-01-01
 
 - Replaced "lattice-based polynomial commitments and statistical zero-knowledge compilers" with "lattice-based commitments and zero-knowledge arguments" in `src/data/profile.ts` (commit `a2a4c93`); `npm run build` passed (0 errors, 770 ms).
-- Updated both bio paragraphs in `src/data/profile.ts` (commits `e852ec1`, `4e07c0d`) to focus on lattice-based cryptography from new algebraic primitives to fast post-quantum zero-knowledge proof systems for blockchains, highlighting compact lattice signatures, efficient post-quantum signature aggregation (Falcon and ML-DSA), quaternion-commutator commitments, and lattice- and hash-based zkVMs (trimmed trailing "and zkML"); `npm run build` passed (0 errors, 1.78 s).
+- Updated both bio paragraphs in `src/data/profile.ts` (commits `e852ec1`, `4e07c0d`, `f623339`) to focus on lattice-based cryptography from new algebraic primitives to fast post-quantum zero-knowledge proof systems (with applications including blockchains), highlighting compact lattice signatures, efficient post-quantum signature aggregation (Falcon and ML-DSA), quaternion-commutator commitments, and lattice- and hash-based zkVMs; `npm run build` passed (0 errors, 804 ms).
 - Next step: push `main` to `origin` when ready.
