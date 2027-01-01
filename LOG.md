@@ -55,3 +55,8 @@
 - Added X / Twitter (`@zk_albi`, `https://x.com/zk_albi`) to `src/data/profile.ts` (commit `832c46f`); `npm run build` passed (0 errors, 739 ms).
 - Removed the inline Blog section from the homepage (`src/pages/index.astro`, commit `023b5f0`) so `/` shows only the hero and Publications while keeping `/blog` accessible via the top nav; `npm run build` passed (0 errors, 738 ms).
 - Next step: push `main` to `origin` when ready.
+
+## 2027-01-01
+
+- Replaced "lattice-based polynomial commitments and statistical zero-knowledge compilers" with "lattice-based commitments and zero-knowledge arguments" in `src/data/profile.ts` (commit `a2a4c93`); `npm run build` passed (0 errors, 770 ms).
+- Next step: push `main` to `origin` when ready.
